@@ -11,6 +11,11 @@ else()
     set(LIBRETRO_VIDEO_SRC libretro_video.cpp)
 endif()
 
+# Android: what a crash leaves behind (libretro_android.h)
+if(ANDROID)
+    set(LIBRETRO_ANDROID_SRC libretro_android.cpp)
+endif()
+
 include(${CMAKE_CURRENT_SOURCE_DIR}/embed_ui_icons.cmake)
 libretro_embed_ui_icons(${CMAKE_CURRENT_BINARY_DIR}/libretro_ui_icons.cpp)
 include(${CMAKE_CURRENT_SOURCE_DIR}/embed_config_database.cmake)
@@ -22,6 +27,7 @@ libretro_embed_vblank_unlock(${CMAKE_CURRENT_BINARY_DIR}/libretro_vblank_unlock.
 
 add_library(rpcs3_libretro SHARED
     libretro_core.cpp
+    ${LIBRETRO_ANDROID_SRC}
     ${CMAKE_CURRENT_BINARY_DIR}/libretro_ui_icons.cpp
     ${CMAKE_CURRENT_BINARY_DIR}/libretro_config_database.cpp
     ${CMAKE_CURRENT_BINARY_DIR}/libretro_patches.cpp

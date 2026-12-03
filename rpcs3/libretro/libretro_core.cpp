@@ -109,6 +109,8 @@
 #include <climits>
 #endif
 
+#include "libretro_android.h"
+
 // The timer settings standalone RPCS3 makes at startup, in rpcs3.cpp - which
 // is not part of the core, so until now nothing made them. On Windows the
 // timer then ran at its 15.6 ms default, every sleep in the emulator lasted at
@@ -956,6 +958,20 @@ static void libretro_apply_core_options()
     g_cfg.misc.show_shader_compilation_hint.set(enabled("rpcs3_show_shader_compilation_hint", "disabled"));
     g_cfg.misc.show_ppu_compilation_hint.set(enabled("rpcs3_show_ppu_compilation_hint", "disabled"));
     g_cfg.misc.silence_all_logs.set(enabled("rpcs3_silence_all_logs", "disabled"));
+
+    // Android Safe Boot: the conservative start, for finding what makes a game
+    // crash. After the options above, so it has the last word on the ones it
+    // names. Every one of them is also an option of its own.
+    if (enabled("rpcs3_android_safe_boot", "disabled"))
+    {
+        g_cfg.core.llvm_precompilation.set(false);
+        g_cfg.core.llvm_threads.set(2);
+        g_cfg.video.shader_compiler_threads_count.set(2);
+        g_cfg.video.vk.use_rebar_upload_heap.set(false);
+        g_cfg.video.vk.asynchronous_texture_streaming.set(false);
+        if (log_cb)
+            log_cb(RETRO_LOG_INFO, "RPCS3: Android Safe Boot is on (no LLVM precompilation, 2 compiler threads, no Re-BAR uploads, no asynchronous texture streaming)\n");
+    }
     g_cfg.core.spu_getllar_spin_optimization_disabled.set(get_option_value("rpcs3_disable_getllar_spin_opt", "disabled") == "enabled");
 
     // Write Color Buffers
@@ -1943,6 +1959,15 @@ void retro_init(void)
         }
     }
 
+    // Android: what a crash leaves behind (libretro_android.h). Before anything
+    // below that could crash.
+    if (get_option_value("rpcs3_android_diagnostics", "enabled") == "enabled")
+    {
+        const std::string trace_dir = !system_dir.empty() ? system_dir + "/rpcs3" : (save_dir.empty() ? std::string() : save_dir + "/rpcs3");
+        if (!trace_dir.empty())
+            lr_android_diag_start(trace_dir);
+    }
+
     // Initialize locale
     std::setlocale(LC_ALL, "C");
 
@@ -2127,6 +2152,8 @@ void retro_deinit(void)
     }
 
 
+
+    lr_android_diag_stop();
 
 #ifdef _WIN32
     lrcore_uninstall_crash_handler();
@@ -3068,7 +3095,9 @@ static bool do_boot_game()
     try
     {
         Emu.SetForceBoot(true);
+        lr_android_diag_note("Emu.BootGame begins");
         result = Emu.BootGame(game_path);
+        lr_android_diag_note("Emu.BootGame returned");
     }
     catch (const std::exception& e)
     {
@@ -3159,7 +3188,9 @@ static bool do_boot_game()
     if (final_state == system_state::ready)
     {
 
+        lr_android_diag_note("Emu.Run begins");
         Emu.Run(true);
+        lr_android_diag_note("Emu.Run returned");
     }
     // If paused, resume
     else if (final_state == system_state::paused || final_state == system_state::frozen)

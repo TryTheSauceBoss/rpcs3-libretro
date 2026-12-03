@@ -1,0 +1,30 @@
+#pragma once
+
+// Android-only diagnostics: what an Android crash leaves behind.
+//
+// A native crash on Android ends RetroArch with no message of its own. Fatal
+// signals the core's own code does not handle (SIGSYS, which is Android's
+// seccomp filter refusing a system call, SIGABRT, SIGILL, SIGBUS, SIGFPE) are
+// written to <system>/rpcs3/rpcs3_android_trace.log, with a backtrace, before
+// the previous handler gets them. A one-second heartbeat in the same file
+// records memory use, so a process the system killed for memory (which no
+// signal handler can see) shows as a heartbeat that stops with the memory
+// climbing. A clean unload writes a closing line, so a trace without one is a
+// run that did not end cleanly.
+//
+// The previous run's file is kept as rpcs3_android_trace.log.prev.
+
+#include <string>
+
+#ifdef __ANDROID__
+void lr_android_diag_start(const std::string& rpcs3_dir);
+void lr_android_diag_stop();
+// One line of the trace, marking where the core is (boot started, firmware
+// installed, and so on). Safe to call from any thread, and when the
+// diagnostics are not running.
+void lr_android_diag_note(const char* text);
+#else
+inline void lr_android_diag_start(const std::string&) {}
+inline void lr_android_diag_stop() {}
+inline void lr_android_diag_note(const char*) {}
+#endif

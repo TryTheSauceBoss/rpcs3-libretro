@@ -58,6 +58,7 @@ struct retro_core_option_v2_category option_cats_us[] = {
     { "network", "Network", "Network, PSN and RPCN options." },
     { "debug", "Debug", "Options from RPCS3's Debug tab: for diagnosing problems, rarely for playing." },
     { "core", "Core", "Language, region, overlay, frame pacing, volume and other options of the core itself." },
+    { "android", "Android", "Options for finding out why a game does not start on Android, and for starting it the careful way." },
     { NULL, NULL, NULL }
 };
 
@@ -706,6 +707,21 @@ struct retro_core_option_v2_definition option_defs_us[] = {
         "rpcs3_silence_all_logs", "Silence All Logs", NULL,
         "Silence all log output for performance.",
         NULL, "core",
+        { {"disabled", NULL}, {"enabled", NULL}, {NULL, NULL} },
+        "disabled"
+    },
+    /* Android. On by default: it only writes a small file. */
+    {
+        "rpcs3_android_diagnostics", "Crash and Memory Log", NULL,
+        "Writes system/rpcs3/rpcs3_android_trace.log: the fatal signal with a backtrace when the core crashes (the name of the system call, when Android's filter refuses one), the memory use once a second, and where in the start-up the core is. A line at the end says the core was unloaded cleanly; without it the game did not end well. The previous run's log is kept as rpcs3_android_trace.log.prev. Takes effect when the core starts.",
+        NULL, "android",
+        { {"enabled", NULL}, {"disabled", NULL}, {NULL, NULL} },
+        "enabled"
+    },
+    {
+        "rpcs3_android_safe_boot", "Safe Boot", NULL,
+        "Starts the game the careful way, to find out what is crashing it: no LLVM precompilation, two compiler threads, no Re-BAR uploads and no asynchronous texture streaming. Slower the first time. If a game that crashes starts with this on, turn the options it sets back on one by one. Takes effect when a game boots.",
+        NULL, "android",
         { {"disabled", NULL}, {"enabled", NULL}, {NULL, NULL} },
         "disabled"
     },

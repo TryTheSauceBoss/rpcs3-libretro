@@ -2,6 +2,12 @@
 
 What changed in the libretro core of this fork, newest first. Changes that come with a merge of upstream RPCS3 are in upstream's own history; a merge is noted here with the upstream build it brought in.
 
+## December 2026
+
+- Android: a crash leaves something behind. The new Android category in the options has Crash and Memory Log (on by default), which writes `system/rpcs3/rpcs3_android_trace.log`: the fatal signal with a backtrace when the core crashes (SIGSYS, with the number of the system call, is Android's filter refusing one), the memory use once a second, and the steps of the start (`Emu.BootGame`, `Emu.Run`). A clean unload writes a closing line, so a log without one is a run that was ended from outside, which by its memory figures is usually the system running out. The previous run's file is kept as `.prev`. Until now an Android crash ended RetroArch with no message at all.
+- Android: new option Safe Boot (off by default): no LLVM precompilation, two compiler threads, no Re-BAR uploads and no asynchronous texture streaming, to find out which of them a crashing game needs turned off.
+- Android, ARM64: the write fault RPCS3 triggers on purpose to catch writes to protected memory is a plain atomic add, as in aPS3e, instead of an LSE `ldset` instruction.
+
 ## November 2026
 
 - The PS3 controller's Sixaxis works: a pad with a motion sensor, which the frontend reports through libretro's sensor interface, tilts and turns the DualShock 3 as standalone RPCS3 does for a DualSense. A pad without one leaves the Sixaxis at rest, as before. The sensors were read but never reached the game, and only when the frontend said at start that port 1 had them. Not tried with a real pad yet.
