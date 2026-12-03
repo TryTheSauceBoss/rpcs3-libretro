@@ -4,8 +4,10 @@ What changed in the libretro core of this fork, newest first. Changes that come 
 
 ## December 2026
 
+- Android: Safe Boot is now on by default there, so a game that crashes on boot is started the careful way without needing the quick menu (which a crash on boot makes unreachable). Turn it off in the Android options once games run.
+- Android: a crash in the emulated game's memory handling that RPCS3 cannot place is now written to `system/rpcs3/rpcs3_android_trace.log` with the registers and a backtrace.
 - Android: a crash leaves something behind. The new Android category in the options has Crash and Memory Log (on by default), which writes `system/rpcs3/rpcs3_android_trace.log`: the fatal signal with a backtrace when the core crashes (SIGSYS, with the number of the system call, is Android's filter refusing one), the memory use once a second, and the steps of the start (`Emu.BootGame`, `Emu.Run`). A clean unload writes a closing line, so a log without one is a run that was ended from outside, which by its memory figures is usually the system running out. The previous run's file is kept as `.prev`. Until now an Android crash ended RetroArch with no message at all.
-- Android: new option Safe Boot (off by default): no LLVM precompilation, two compiler threads, no Re-BAR uploads and no asynchronous texture streaming, to find out which of them a crashing game needs turned off.
+- Android: new option Safe Boot (on by default on Android, see above): no LLVM precompilation, two compiler threads, no Re-BAR uploads and no asynchronous texture streaming, to find out which of them a crashing game needs turned off.
 - Android, ARM64: the write fault RPCS3 triggers on purpose to catch writes to protected memory is a plain atomic add, as in aPS3e, instead of an LSE `ldset` instruction.
 
 ## November 2026

@@ -962,7 +962,13 @@ static void libretro_apply_core_options()
     // Android Safe Boot: the conservative start, for finding what makes a game
     // crash. After the options above, so it has the last word on the ones it
     // names. Every one of them is also an option of its own.
-    if (enabled("rpcs3_android_safe_boot", "disabled"))
+    if (enabled("rpcs3_android_safe_boot",
+#ifdef __ANDROID__
+        "enabled"
+#else
+        "disabled"
+#endif
+        ))
     {
         g_cfg.core.llvm_precompilation.set(false);
         g_cfg.core.llvm_threads.set(2);

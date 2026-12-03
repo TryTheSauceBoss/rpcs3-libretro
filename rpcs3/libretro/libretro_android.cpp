@@ -136,7 +136,7 @@ namespace
 		return -1;
 	}
 
-	void fatal_handler(int sig, siginfo_t* info, void*)
+	void write_fatal(int sig, siginfo_t* info, void* uctx)
 	{
 		// A fault inside the handler goes straight to the previous action
 		if (!g_in_handler.exchange(true))
@@ -167,6 +167,21 @@ namespace
 				put_hex(reinterpret_cast<unsigned long long>(info->si_addr));
 			}
 			put("\n");
+#if defined(__aarch64__)
+			if (uctx)
+			{
+				const auto* uc = static_cast<const ucontext_t*>(uctx);
+				put("  pc=");
+				put_hex(static_cast<unsigned long long>(uc->uc_mcontext.pc));
+				put(" sp=");
+				put_hex(static_cast<unsigned long long>(uc->uc_mcontext.sp));
+				put(" lr=");
+				put_hex(static_cast<unsigned long long>(uc->uc_mcontext.regs[30]));
+				put("\n");
+			}
+#else
+			(void)uctx;
+#endif
 
 			backtrace_state state;
 			_Unwind_Backtrace(unwind_cb, &state);
@@ -193,6 +208,11 @@ namespace
 			}
 			::fsync(g_fd);
 		}
+	}
+
+	void fatal_handler(int sig, siginfo_t* info, void* uctx)
+	{
+		write_fatal(sig, info, uctx);
 
 		// Give the signal to what handled it before this: Android's own handler
 		// writes the system's crash report, which is what a bug report needs too.
@@ -252,6 +272,12 @@ namespace
 			g_hb_cv.wait_for(lock, std::chrono::seconds(1), [] { return !g_running.load(); });
 		}
 	}
+}
+
+void lr_android_diag_fault(int sig, siginfo_t* info, void* uctx)
+{
+	if (g_fd >= 0)
+		write_fatal(sig, info, uctx);
 }
 
 void lr_android_diag_note(const char* text)

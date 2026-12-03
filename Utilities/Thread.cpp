@@ -2569,6 +2569,7 @@ static struct exception_handler_remover
 #else
 
 #ifdef LIBRETRO_CORE
+#include "rpcs3/libretro/libretro_android.h"
 // The handlers there were before ours (the frontend's, or the system's crash
 // reporter, Android's tombstone): ours go in when the library is loaded and
 // out when it is unloaded, and a fault ours does not handle goes to them, as
@@ -2726,6 +2727,7 @@ static void signal_handler([[maybe_unused]] int sig, siginfo_t* info, void* uct)
 	logs::listener::sync_all();
 
 #ifdef LIBRETRO_CORE
+	lr_android_diag_fault(sig, info, uct);
 	pass_to_previous(sig);
 	return;
 #else

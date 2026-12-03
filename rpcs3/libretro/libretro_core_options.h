@@ -723,7 +723,14 @@ struct retro_core_option_v2_definition option_defs_us[] = {
         "Starts the game the careful way, to find out what is crashing it: no LLVM precompilation, two compiler threads, no Re-BAR uploads and no asynchronous texture streaming. Slower the first time. If a game that crashes starts with this on, turn the options it sets back on one by one. Takes effect when a game boots.",
         NULL, "android",
         { {"disabled", NULL}, {"enabled", NULL}, {NULL, NULL} },
+        // On by default on Android: until a game is known to boot there, the
+        // careful way is the default, as a crash on boot leaves no way into
+        // the quick menu to turn it on.
+#ifdef __ANDROID__
+        "enabled"
+#else
         "disabled"
+#endif
     },
     // ==================== HIDDEN ====================
     // Not in the menu, as RPCS3 keeps them out of its settings dialog (they
