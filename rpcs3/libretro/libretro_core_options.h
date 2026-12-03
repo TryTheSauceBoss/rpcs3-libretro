@@ -720,7 +720,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
     },
     {
         "rpcs3_android_safe_boot", "Safe Boot", NULL,
-        "Starts the game the careful way, to find out what is crashing it: no LLVM precompilation, two compiler threads, no Re-BAR uploads and no asynchronous texture streaming. Slower the first time. If a game that crashes starts with this on, turn the options it sets back on one by one. Takes effect when a game boots.",
+        "Starts the game the careful way, to find out what is crashing it: the PPU and SPU interpreters instead of LLVM (slow), no LLVM precompilation, two compiler threads, no Re-BAR uploads and no asynchronous texture streaming. Slower the first time. If a game that crashes starts with this on, turn the options it sets back on one by one. Takes effect when a game boots.",
         NULL, "android",
         { {"disabled", NULL}, {"enabled", NULL}, {NULL, NULL} },
         // On by default on Android: until a game is known to boot there, the

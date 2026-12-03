@@ -975,8 +975,12 @@ static void libretro_apply_core_options()
         g_cfg.video.shader_compiler_threads_count.set(2);
         g_cfg.video.vk.use_rebar_upload_heap.set(false);
         g_cfg.video.vk.asynchronous_texture_streaming.set(false);
+        // No LLVM at all: the interpreters, which compile nothing. Slow, but a
+        // game that boots with them and crashes with LLVM is the compiler's.
+        g_cfg.core.ppu_decoder.set(ppu_decoder_type::_static);
+        g_cfg.core.spu_decoder.set(spu_decoder_type::dynamic);
         if (log_cb)
-            log_cb(RETRO_LOG_INFO, "RPCS3: Android Safe Boot is on (no LLVM precompilation, 2 compiler threads, no Re-BAR uploads, no asynchronous texture streaming)\n");
+            log_cb(RETRO_LOG_INFO, "RPCS3: Android Safe Boot is on (interpreters instead of LLVM, no LLVM precompilation, 2 compiler threads, no Re-BAR uploads, no asynchronous texture streaming)\n");
     }
     g_cfg.core.spu_getllar_spin_optimization_disabled.set(get_option_value("rpcs3_disable_getllar_spin_opt", "disabled") == "enabled");
 
