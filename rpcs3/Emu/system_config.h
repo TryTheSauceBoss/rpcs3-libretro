@@ -209,7 +209,6 @@ struct cfg_root : cfg::node
 				cfg::_bool disable_debug_utils{ this, "disable_debug_utils", false };
 				cfg::_bool disable_external_memory_host{ this, "disable_external_memory_host", false };
 				cfg::_bool disable_framebuffer_loops{ this, "disable_framebuffer_loops", false };
-				cfg::_bool disable_sampler_mirror_clamped{ this, "disable_sampler_mirror_clamped", false };
 				cfg::_bool disable_shader_stencil_export{ this, "disable_shader_stencil_export", false };
 				cfg::_bool disable_surface_capabilities_2{ this, "disable_surface_capabilities_2", false };
 				cfg::_bool disable_synchronization_2{ this, "disable_synchronization_2", false };

@@ -870,7 +870,6 @@ static void libretro_apply_core_options()
     g_cfg.video.vk.debug.disable_debug_utils.set(enabled("rpcs3_vk_disable_debug_utils", "disabled"));
     g_cfg.video.vk.debug.disable_external_memory_host.set(enabled("rpcs3_vk_disable_external_memory_host", "disabled"));
     g_cfg.video.vk.debug.disable_framebuffer_loops.set(enabled("rpcs3_vk_disable_framebuffer_loops", "disabled"));
-    g_cfg.video.vk.debug.disable_sampler_mirror_clamped.set(enabled("rpcs3_vk_disable_sampler_mirror_clamped", "disabled"));
     g_cfg.video.vk.debug.disable_shader_stencil_export.set(enabled("rpcs3_vk_disable_shader_stencil_export", "disabled"));
     g_cfg.video.vk.debug.disable_surface_capabilities_2.set(enabled("rpcs3_vk_disable_surface_capabilities_2", "disabled"));
     g_cfg.video.vk.debug.disable_synchronization_2.set(enabled("rpcs3_vk_disable_synchronization_2", "disabled"));

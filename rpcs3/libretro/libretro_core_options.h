@@ -768,13 +768,6 @@ struct retro_core_option_v2_definition option_defs_us[] = {
         "disabled"
     },
     {
-        "rpcs3_vk_disable_sampler_mirror_clamped", "Vulkan: Disable Sampler Mirror Clamp", NULL,
-        "Acts as if the GPU driver did not have mirror-clamp-to-edge sampler addressing, as aPS3e's Vulkan debug switches do. For a driver that reports it and then crashes or draws wrongly with it. Off by default. Takes effect when the Vulkan device is created, that is when a game boots.",
-        NULL, "android",
-        { {"disabled", NULL}, {"enabled", NULL}, {NULL, NULL} },
-        "disabled"
-    },
-    {
         "rpcs3_vk_disable_shader_stencil_export", "Vulkan: Disable Shader Stencil Export", NULL,
         "Acts as if the GPU driver did not have VK_EXT_shader_stencil_export, as aPS3e's Vulkan debug switches do. For a driver that reports it and then crashes or draws wrongly with it. Off by default. Takes effect when the Vulkan device is created, that is when a game boots.",
         NULL, "android",

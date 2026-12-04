@@ -159,7 +159,6 @@ namespace vk
 		if (g_cfg.video.vk.debug.disable_debug_utils) optional_features_support.debug_utils = false;
 		if (g_cfg.video.vk.debug.disable_external_memory_host) optional_features_support.external_memory_host = false;
 		if (g_cfg.video.vk.debug.disable_framebuffer_loops) optional_features_support.framebuffer_loops = false;
-		if (g_cfg.video.vk.debug.disable_sampler_mirror_clamped) optional_features_support.sampler_mirror_clamped = false;
 		if (g_cfg.video.vk.debug.disable_shader_stencil_export) optional_features_support.shader_stencil_export = false;
 		if (g_cfg.video.vk.debug.disable_surface_capabilities_2) optional_features_support.surface_capabilities_2 = false;
 		if (g_cfg.video.vk.debug.disable_synchronization_2) optional_features_support.synchronization_2 = false;
