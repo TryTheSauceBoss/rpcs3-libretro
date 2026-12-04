@@ -15,6 +15,7 @@
 #include <fcntl.h>
 #include <signal.h>
 #include <sys/stat.h>
+#include <sys/syscall.h>
 #include <unistd.h>
 #include <unwind.h>
 
@@ -31,6 +32,21 @@ namespace
 	constexpr int k_signals[] = {SIGSYS, SIGABRT, SIGILL, SIGBUS, SIGFPE};
 	struct sigaction g_old_actions[sizeof(k_signals) / sizeof(k_signals[0])];
 	bool g_installed = false;
+	struct sigaction g_old_usr2;
+
+	// Whether RetroArch's main thread is in the core (1) or in RetroArch (0), and
+	// since when. A main thread stuck in either for seconds is what makes
+	// Android say the app is not responding.
+	std::atomic<int> g_main_state{2}; // 2: no call has come yet
+	std::atomic<long long> g_main_since_ms{0};
+	std::atomic<int> g_main_tid{0};
+	std::atomic<long long> g_last_dump_ms{-100000};
+	std::atomic<int> g_dumps{0};
+
+	long long now_ms()
+	{
+		return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - g_start).count();
+	}
 
 	std::thread g_heartbeat;
 	std::mutex g_hb_mutex;
@@ -136,6 +152,53 @@ namespace
 		return -1;
 	}
 
+	void put_backtrace()
+	{
+		backtrace_state state;
+		_Unwind_Backtrace(unwind_cb, &state);
+		for (int i = 0; i < state.count; i++)
+		{
+			put("  #");
+			put_u64(static_cast<unsigned long long>(i));
+			put(" ");
+			put_hex(reinterpret_cast<unsigned long long>(state.frames[i]));
+			Dl_info dl{};
+			if (dladdr(state.frames[i], &dl) && dl.dli_fname)
+			{
+				put(" ");
+				put(dl.dli_fname);
+				put(" +");
+				put_hex(reinterpret_cast<unsigned long long>(state.frames[i]) - reinterpret_cast<unsigned long long>(dl.dli_fbase));
+				if (dl.dli_sname)
+				{
+					put(" ");
+					put(dl.dli_sname);
+				}
+			}
+			put("\n");
+		}
+	}
+
+	// SIGUSR2, sent by the heartbeat thread to the main thread when it has not
+	// left the core (or RetroArch) for seconds: where it is standing.
+	void stuck_handler(int, siginfo_t*, void* uctx)
+	{
+		put("  main thread is here:\n");
+#if defined(__aarch64__)
+		if (uctx)
+		{
+			const auto* uc = static_cast<const ucontext_t*>(uctx);
+			put("  pc=");
+			put_hex(static_cast<unsigned long long>(uc->uc_mcontext.pc));
+			put("\n");
+		}
+#else
+		(void)uctx;
+#endif
+		put_backtrace();
+		::fsync(g_fd);
+	}
+
 	void write_fatal(int sig, siginfo_t* info, void* uctx)
 	{
 		// A fault inside the handler goes straight to the previous action
@@ -183,29 +246,7 @@ namespace
 			(void)uctx;
 #endif
 
-			backtrace_state state;
-			_Unwind_Backtrace(unwind_cb, &state);
-			for (int i = 0; i < state.count; i++)
-			{
-				put("  #");
-				put_u64(static_cast<unsigned long long>(i));
-				put(" ");
-				put_hex(reinterpret_cast<unsigned long long>(state.frames[i]));
-				Dl_info dl{};
-				if (dladdr(state.frames[i], &dl) && dl.dli_fname)
-				{
-					put(" ");
-					put(dl.dli_fname);
-					put(" +");
-					put_hex(reinterpret_cast<unsigned long long>(state.frames[i]) - reinterpret_cast<unsigned long long>(dl.dli_fbase));
-					if (dl.dli_sname)
-					{
-						put(" ");
-						put(dl.dli_sname);
-					}
-				}
-				put("\n");
-			}
+			put_backtrace();
 			::fsync(g_fd);
 		}
 	}
@@ -269,6 +310,21 @@ namespace
 			put(line);
 			beat++;
 
+			const int state = g_main_state.load();
+			const long long now = now_ms();
+			if (state != 2 && now - g_main_since_ms.load() > 4000 && now - g_last_dump_ms.load() > 10000 && g_dumps.load() < 8)
+			{
+				g_last_dump_ms = now;
+				g_dumps++;
+				char note[160];
+				std::snprintf(note, sizeof(note), "%u.0s main thread has been %s for %llu s\n", beat - 1,
+					state == 1 ? "inside the core" : "in RetroArch, not calling the core",
+					static_cast<unsigned long long>((now - g_main_since_ms.load()) / 1000));
+				put(note);
+				if (const int tid = g_main_tid.load())
+					::syscall(SYS_tgkill, ::getpid(), tid, SIGUSR2);
+			}
+
 			g_hb_cv.wait_for(lock, std::chrono::seconds(1), [] { return !g_running.load(); });
 		}
 	}
@@ -278,6 +334,18 @@ void lr_android_diag_fault(int sig, siginfo_t* info, void* uctx)
 {
 	if (g_fd >= 0)
 		write_fatal(sig, info, uctx);
+}
+
+void lr_android_diag_enter()
+{
+	g_main_since_ms = now_ms();
+	g_main_state = 1;
+}
+
+void lr_android_diag_leave()
+{
+	g_main_since_ms = now_ms();
+	g_main_state = 0;
 }
 
 void lr_android_diag_note(const char* text)
@@ -326,6 +394,14 @@ void lr_android_diag_start(const std::string& rpcs3_dir)
 		sigemptyset(&sa.sa_mask);
 		::sigaction(k_signals[i], &sa, &g_old_actions[i]);
 	}
+	{
+		struct sigaction sa{};
+		sa.sa_sigaction = stuck_handler;
+		sa.sa_flags = SA_SIGINFO | SA_ONSTACK | SA_RESTART;
+		sigemptyset(&sa.sa_mask);
+		::sigaction(SIGUSR2, &sa, &g_old_usr2);
+		g_main_tid = static_cast<int>(::syscall(SYS_gettid));
+	}
 	g_installed = true;
 
 	g_heartbeat = std::thread(heartbeat_loop);
@@ -347,6 +423,7 @@ void lr_android_diag_stop()
 	{
 		for (std::size_t i = 0; i < sizeof(k_signals) / sizeof(k_signals[0]); i++)
 			::sigaction(k_signals[i], &g_old_actions[i], nullptr);
+		::sigaction(SIGUSR2, &g_old_usr2, nullptr);
 		g_installed = false;
 	}
 

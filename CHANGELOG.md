@@ -4,6 +4,7 @@ What changed in the libretro core of this fork, newest first. Changes that come 
 
 ## December 2026
 
+- Android: when RetroArch's main thread stays in the core, or away from it, for more than 4 seconds (what makes Android say RetroArch is not responding, or leaves a black screen with no quick menu), `rpcs3_android_trace.log` gets a note and a backtrace of where the main thread is standing, up to 8 times.
 - Android options from aPS3e, all off by default: 18 "Vulkan: Disable ..." switches (barycentric coordinates, conditional rendering, debug utils, external memory host, framebuffer loops, shader stencil export, surface capabilities 2, synchronization 2, unrestricted depth range, extended device fault, BC texture compression, multi-draw, depth clamp, shader clip distance, depth bounds, large points, wide lines, logic op), each making the renderer act as if the driver lacked that feature; Force Convert Texture (16-bit colour surfaces drawn as 8-bit); Vulkan: Disable Memory Allocator; Disable Asynchronous Memory Manager; Strict Texture Flushing.
 - Android: thread affinity follows aPS3e. The AMD/Intel CPU layout detection is skipped (a phone's big and little cores are not what it knows) and affinity is set with `sched_setaffinity` on the calling thread, which Android has on every version; `pthread_setaffinity_np` only came with API 36.
 - Android: Safe Boot now also uses the PPU and SPU interpreters instead of LLVM, as the crash on boot happens while LLVM compiles. Games run slowly with it; it is for finding out whether the compiler is the cause.

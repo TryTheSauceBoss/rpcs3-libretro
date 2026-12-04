@@ -24,6 +24,10 @@ void lr_android_diag_stop();
 // installed, and so on). Safe to call from any thread, and when the
 // diagnostics are not running.
 void lr_android_diag_note(const char* text);
+// The main thread goes into the core and comes out of it (retro_load_game, retro_run).
+// If it stays in one place for seconds, the trace log gets a backtrace of it.
+void lr_android_diag_enter();
+void lr_android_diag_leave();
 // A SIGSEGV that RPCS3's own handler could not place in guest memory, with
 // registers and a backtrace. Called from that handler, which then passes the
 // fault on as before. Not for faults RPCS3 handles (those are normal).
@@ -32,5 +36,7 @@ void lr_android_diag_fault(int sig, siginfo_t* info, void* uctx);
 inline void lr_android_diag_start(const std::string&) {}
 inline void lr_android_diag_stop() {}
 inline void lr_android_diag_note(const char*) {}
+inline void lr_android_diag_enter() {}
+inline void lr_android_diag_leave() {}
 inline void lr_android_diag_fault(int, siginfo_t*, void*) {}
 #endif

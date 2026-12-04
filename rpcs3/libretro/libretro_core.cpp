@@ -2707,7 +2707,16 @@ static std::string_view path_leaf(std::string_view path)
 static bool s_pkg_install_only = false;
 static u32 s_pkg_install_frames = 0;
 
+static bool retro_load_game_impl(const struct retro_game_info* game);
 bool retro_load_game(const struct retro_game_info* game)
+{
+    lr_android_diag_enter();
+    const bool ok = retro_load_game_impl(game);
+    lr_android_diag_leave();
+    return ok;
+}
+
+static bool retro_load_game_impl(const struct retro_game_info* game)
 {
 
 
@@ -3287,7 +3296,15 @@ void retro_unload_game(void)
 
 }
 
+static void retro_run_impl(void);
 void retro_run(void)
+{
+    lr_android_diag_enter();
+    retro_run_impl();
+    lr_android_diag_leave();
+}
+
+static void retro_run_impl(void)
 {
     if (s_pkg_install_only)
     {
