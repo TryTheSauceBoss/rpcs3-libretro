@@ -2549,6 +2549,11 @@ static void vk_fetch_interface()
     }
 }
 
+#ifdef __ANDROID__
+// The frontend's Vulkan context is up (set by vk_context_reset), so a pending boot may start in retro_run
+static bool s_vk_context_ready = false;
+#endif
+
 static void vk_context_reset()
 {
     vk_fetch_interface();
@@ -2559,6 +2564,16 @@ static void vk_context_reset()
         return;
     }
 
+#ifdef __ANDROID__
+    // Boot from retro_run, not from here. RetroArch on Android sets its video
+    // up again after the core has loaded (a second negotiation, a second
+    // context_reset, and with a custom Vulkan driver another driver), and a game
+    // booted from the first context_reset ran its renderer on a device that
+    // was then replaced: every shader compile failed with VK_ERROR_UNKNOWN and
+    // the screen stayed black, until a Reset booted it on the settled context.
+    // By the first retro_run the frontend's video is final.
+    s_vk_context_ready = true;
+#else
     if (pending_game_boot && !game_loaded)
     {
         if (do_boot_game())
@@ -2568,10 +2583,14 @@ static void vk_context_reset()
         }
         pending_game_boot = false;
     }
+#endif
 }
 
 static void vk_context_destroy()
 {
+#ifdef __ANDROID__
+    s_vk_context_ready = false;
+#endif
     vk_release_device_resources();
 }
 
@@ -3318,6 +3337,24 @@ static void retro_run_impl(void)
             environ_cb(RETRO_ENVIRONMENT_SHUTDOWN, nullptr);
         return;
     }
+
+#if defined(__ANDROID__) && defined(HAVE_VULKAN)
+    // The boot that vk_context_reset left for here (see there)
+    if (pending_game_boot && !game_loaded && s_vk_context_ready)
+    {
+        pending_game_boot = false;
+        if (do_boot_game())
+        {
+            game_loaded = true;
+            start_pause_watchdog();
+        }
+        else
+        {
+            environ_cb(RETRO_ENVIRONMENT_SHUTDOWN, nullptr);
+            return;
+        }
+    }
+#endif
 
     if (!game_loaded)
         return;
