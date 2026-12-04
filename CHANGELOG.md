@@ -4,6 +4,7 @@ What changed in the libretro core of this fork, newest first. Changes that come 
 
 ## December 2026
 
+- Android: thread affinity follows aPS3e. The AMD/Intel CPU layout detection is skipped (a phone's big and little cores are not what it knows) and affinity is set with `sched_setaffinity` on the calling thread, which Android has on every version; `pthread_setaffinity_np` only came with API 36.
 - Android: Safe Boot now also uses the PPU and SPU interpreters instead of LLVM, as the crash on boot happens while LLVM compiles. Games run slowly with it; it is for finding out whether the compiler is the cause.
 - Android: Safe Boot is now on by default there, so a game that crashes on boot is started the careful way without needing the quick menu (which a crash on boot makes unreachable). Turn it off in the Android options once games run.
 - Android: a crash in the emulated game's memory handling that RPCS3 cannot place is now written to `system/rpcs3/rpcs3_android_trace.log` with the registers and a backtrace.

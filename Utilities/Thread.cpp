@@ -3752,6 +3752,12 @@ void thread_ctrl::detect_cpu_layout()
 
 u64 thread_ctrl::get_affinity_mask(thread_class group)
 {
+#ifdef __ANDROID__
+	// As aPS3e: no CPU layout detection (it is for AMD and Intel desktops, and
+	// a phone's big and little cores are not what it knows), every core.
+	static_cast<void>(group);
+	return process_affinity_mask;
+#endif
 	detect_cpu_layout();
 
 	if (const auto thread_count = utils::get_thread_count())
@@ -4059,7 +4065,12 @@ void thread_ctrl::set_thread_affinity_mask(u64 mask)
 		}
 	}
 
+	#if defined(__ANDROID__)
+	// pid 0 is the calling thread; as aPS3e, bionic has no pthread_setaffinity_np before API 36
+	if (int err = sched_setaffinity(0, sizeof(cpu_set_t), &cs))
+#else
 	if (int err = pthread_setaffinity_np(pthread_self(), sizeof(cpu_set_t), &cs))
+#endif
 	{
 		sig_log.error("Failed to set thread affinity 0x%x: error %d.", mask, err);
 	}
@@ -4087,7 +4098,12 @@ u64 thread_ctrl::get_thread_affinity_mask()
 	cpu_set_t cs;
 	CPU_ZERO(&cs);
 
+	#if defined(__ANDROID__)
+	// pid 0 is the calling thread; as aPS3e, bionic has no pthread_getaffinity_np before API 36
+	if (int err = sched_getaffinity(0, sizeof(cpu_set_t), &cs))
+#else
 	if (int err = pthread_getaffinity_np(pthread_self(), sizeof(cpu_set_t), &cs))
+#endif
 	{
 		sig_log.error("Failed to get thread affinity mask: error %d.", err);
 		return 0;
