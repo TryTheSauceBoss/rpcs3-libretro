@@ -58,7 +58,7 @@ struct retro_core_option_v2_category option_cats_us[] = {
     { "network", "Network", "Network, PSN and RPCN options." },
     { "debug", "Debug", "Options from RPCS3's Debug tab: for diagnosing problems, rarely for playing." },
     { "core", "Core", "Language, region, overlay, frame pacing, volume and other options of the core itself." },
-    { "android", "Android", "Options for finding out why a game does not start on Android, and for starting it the careful way." },
+    { "android", "Android", "Options for finding out why a game does not start on Android, and for starting it the careful way, including aPS3e's switches that turn off a Vulkan feature the driver reports but cannot do." },
     { NULL, NULL, NULL }
 };
 
@@ -731,6 +731,167 @@ struct retro_core_option_v2_definition option_defs_us[] = {
 #else
         "disabled"
 #endif
+    },
+    {
+        "rpcs3_vk_disable_barycentric_coords", "Vulkan: Disable Barycentric Coordinates", NULL,
+        "Acts as if the GPU driver did not have VK_KHR_fragment_shader_barycentric, as aPS3e's Vulkan debug switches do. For a driver that reports it and then crashes or draws wrongly with it. Off by default. Takes effect when the Vulkan device is created, that is when a game boots.",
+        NULL, "android",
+        { {"disabled", NULL}, {"enabled", NULL}, {NULL, NULL} },
+        "disabled"
+    },
+    {
+        "rpcs3_vk_disable_conditional_rendering", "Vulkan: Disable Conditional Rendering", NULL,
+        "Acts as if the GPU driver did not have VK_EXT_conditional_rendering, as aPS3e's Vulkan debug switches do. For a driver that reports it and then crashes or draws wrongly with it. Off by default. Takes effect when the Vulkan device is created, that is when a game boots.",
+        NULL, "android",
+        { {"disabled", NULL}, {"enabled", NULL}, {NULL, NULL} },
+        "disabled"
+    },
+    {
+        "rpcs3_vk_disable_debug_utils", "Vulkan: Disable Debug Utils", NULL,
+        "Acts as if the GPU driver did not have VK_EXT_debug_utils, as aPS3e's Vulkan debug switches do. For a driver that reports it and then crashes or draws wrongly with it. Off by default. Takes effect when the Vulkan device is created, that is when a game boots.",
+        NULL, "android",
+        { {"disabled", NULL}, {"enabled", NULL}, {NULL, NULL} },
+        "disabled"
+    },
+    {
+        "rpcs3_vk_disable_external_memory_host", "Vulkan: Disable External Memory Host", NULL,
+        "Acts as if the GPU driver did not have VK_EXT_external_memory_host, as aPS3e's Vulkan debug switches do. For a driver that reports it and then crashes or draws wrongly with it. Off by default. Takes effect when the Vulkan device is created, that is when a game boots.",
+        NULL, "android",
+        { {"disabled", NULL}, {"enabled", NULL}, {NULL, NULL} },
+        "disabled"
+    },
+    {
+        "rpcs3_vk_disable_framebuffer_loops", "Vulkan: Disable Framebuffer Loops", NULL,
+        "Acts as if the GPU driver did not have attachment feedback loop layouts, as aPS3e's Vulkan debug switches do. For a driver that reports it and then crashes or draws wrongly with it. Off by default. Takes effect when the Vulkan device is created, that is when a game boots.",
+        NULL, "android",
+        { {"disabled", NULL}, {"enabled", NULL}, {NULL, NULL} },
+        "disabled"
+    },
+    {
+        "rpcs3_vk_disable_sampler_mirror_clamped", "Vulkan: Disable Sampler Mirror Clamp", NULL,
+        "Acts as if the GPU driver did not have mirror-clamp-to-edge sampler addressing, as aPS3e's Vulkan debug switches do. For a driver that reports it and then crashes or draws wrongly with it. Off by default. Takes effect when the Vulkan device is created, that is when a game boots.",
+        NULL, "android",
+        { {"disabled", NULL}, {"enabled", NULL}, {NULL, NULL} },
+        "disabled"
+    },
+    {
+        "rpcs3_vk_disable_shader_stencil_export", "Vulkan: Disable Shader Stencil Export", NULL,
+        "Acts as if the GPU driver did not have VK_EXT_shader_stencil_export, as aPS3e's Vulkan debug switches do. For a driver that reports it and then crashes or draws wrongly with it. Off by default. Takes effect when the Vulkan device is created, that is when a game boots.",
+        NULL, "android",
+        { {"disabled", NULL}, {"enabled", NULL}, {NULL, NULL} },
+        "disabled"
+    },
+    {
+        "rpcs3_vk_disable_surface_capabilities_2", "Vulkan: Disable Surface Capabilities 2", NULL,
+        "Acts as if the GPU driver did not have the surface capabilities 2 query, as aPS3e's Vulkan debug switches do. For a driver that reports it and then crashes or draws wrongly with it. Off by default. Takes effect when the Vulkan device is created, that is when a game boots.",
+        NULL, "android",
+        { {"disabled", NULL}, {"enabled", NULL}, {NULL, NULL} },
+        "disabled"
+    },
+    {
+        "rpcs3_vk_disable_synchronization_2", "Vulkan: Disable Synchronization 2", NULL,
+        "Acts as if the GPU driver did not have VK_KHR_synchronization2, as aPS3e's Vulkan debug switches do. For a driver that reports it and then crashes or draws wrongly with it. Off by default. Takes effect when the Vulkan device is created, that is when a game boots.",
+        NULL, "android",
+        { {"disabled", NULL}, {"enabled", NULL}, {NULL, NULL} },
+        "disabled"
+    },
+    {
+        "rpcs3_vk_disable_unrestricted_depth_range", "Vulkan: Disable Unrestricted Depth Range", NULL,
+        "Acts as if the GPU driver did not have VK_EXT_depth_range_unrestricted, as aPS3e's Vulkan debug switches do. For a driver that reports it and then crashes or draws wrongly with it. Off by default. Takes effect when the Vulkan device is created, that is when a game boots.",
+        NULL, "android",
+        { {"disabled", NULL}, {"enabled", NULL}, {NULL, NULL} },
+        "disabled"
+    },
+    {
+        "rpcs3_vk_disable_extended_device_fault", "Vulkan: Disable Extended Device Fault", NULL,
+        "Acts as if the GPU driver did not have VK_EXT_device_fault, as aPS3e's Vulkan debug switches do. For a driver that reports it and then crashes or draws wrongly with it. Off by default. Takes effect when the Vulkan device is created, that is when a game boots.",
+        NULL, "android",
+        { {"disabled", NULL}, {"enabled", NULL}, {NULL, NULL} },
+        "disabled"
+    },
+    {
+        "rpcs3_vk_disable_texture_compression_bc", "Vulkan: Disable BC Texture Compression", NULL,
+        "Acts as if the GPU driver did not have BC1-BC3 compressed textures (the renderer converts them instead), as aPS3e's Vulkan debug switches do. For a driver that reports it and then crashes or draws wrongly with it. Off by default. Takes effect when the Vulkan device is created, that is when a game boots.",
+        NULL, "android",
+        { {"disabled", NULL}, {"enabled", NULL}, {NULL, NULL} },
+        "disabled"
+    },
+    {
+        "rpcs3_vk_disable_multidraw", "Vulkan: Disable Multi-Draw", NULL,
+        "Acts as if the GPU driver did not have multi-draw indirect, as aPS3e's Vulkan debug switches do. For a driver that reports it and then crashes or draws wrongly with it. Off by default. Takes effect when the Vulkan device is created, that is when a game boots.",
+        NULL, "android",
+        { {"disabled", NULL}, {"enabled", NULL}, {NULL, NULL} },
+        "disabled"
+    },
+    {
+        "rpcs3_vk_disable_depth_clamp", "Vulkan: Disable Depth Clamp", NULL,
+        "Acts as if the GPU driver did not have depth clamping, as aPS3e's Vulkan debug switches do. For a driver that reports it and then crashes or draws wrongly with it. Off by default. Takes effect when the Vulkan device is created, that is when a game boots.",
+        NULL, "android",
+        { {"disabled", NULL}, {"enabled", NULL}, {NULL, NULL} },
+        "disabled"
+    },
+    {
+        "rpcs3_vk_disable_shader_clip_distance", "Vulkan: Disable Shader Clip Distance", NULL,
+        "Acts as if the GPU driver did not have shader clip distance, as aPS3e's Vulkan debug switches do. For a driver that reports it and then crashes or draws wrongly with it. Off by default. Takes effect when the Vulkan device is created, that is when a game boots.",
+        NULL, "android",
+        { {"disabled", NULL}, {"enabled", NULL}, {NULL, NULL} },
+        "disabled"
+    },
+    {
+        "rpcs3_vk_disable_depth_bounds", "Vulkan: Disable Depth Bounds", NULL,
+        "Acts as if the GPU driver did not have depth bounds testing, as aPS3e's Vulkan debug switches do. For a driver that reports it and then crashes or draws wrongly with it. Off by default. Takes effect when the Vulkan device is created, that is when a game boots.",
+        NULL, "android",
+        { {"disabled", NULL}, {"enabled", NULL}, {NULL, NULL} },
+        "disabled"
+    },
+    {
+        "rpcs3_vk_disable_large_points", "Vulkan: Disable Large Points", NULL,
+        "Acts as if the GPU driver did not have large points, as aPS3e's Vulkan debug switches do. For a driver that reports it and then crashes or draws wrongly with it. Off by default. Takes effect when the Vulkan device is created, that is when a game boots.",
+        NULL, "android",
+        { {"disabled", NULL}, {"enabled", NULL}, {NULL, NULL} },
+        "disabled"
+    },
+    {
+        "rpcs3_vk_disable_wide_lines", "Vulkan: Disable Wide Lines", NULL,
+        "Acts as if the GPU driver did not have wide lines, as aPS3e's Vulkan debug switches do. For a driver that reports it and then crashes or draws wrongly with it. Off by default. Takes effect when the Vulkan device is created, that is when a game boots.",
+        NULL, "android",
+        { {"disabled", NULL}, {"enabled", NULL}, {NULL, NULL} },
+        "disabled"
+    },
+    {
+        "rpcs3_vk_disable_logic_op", "Vulkan: Disable Logic Op", NULL,
+        "Acts as if the GPU driver did not have framebuffer logical operations, as aPS3e's Vulkan debug switches do. For a driver that reports it and then crashes or draws wrongly with it. Off by default. Takes effect when the Vulkan device is created, that is when a game boots.",
+        NULL, "android",
+        { {"disabled", NULL}, {"enabled", NULL}, {NULL, NULL} },
+        "disabled"
+    },
+    {
+        "rpcs3_force_convert_texture", "Force Convert Texture", NULL,
+        "Draws the 16-bit colour surfaces (5-6-5 and 1-5-5-5) as 8-bit ones, as aPS3e's option of the same name does, for a GPU or driver that cannot render to the 16-bit formats. Uses more memory. Off by default. Takes effect when a game boots.",
+        NULL, "android",
+        { {"disabled", NULL}, {"enabled", NULL}, {NULL, NULL} },
+        "disabled"
+    },
+    {
+        "rpcs3_disable_vma", "Vulkan: Disable Memory Allocator", NULL,
+        "Does not use the Vulkan Memory Allocator library for GPU memory and allocates directly, as aPS3e's option of the same name. For a driver that fails with it. Off by default. Takes effect when a game boots.",
+        NULL, "android",
+        { {"disabled", NULL}, {"enabled", NULL}, {NULL, NULL} },
+        "disabled"
+    },
+    {
+        "rpcs3_disable_async_memory", "Disable Asynchronous Memory Manager", NULL,
+        "Does the RSX's host memory bookkeeping on the RSX thread instead of a helper thread, as in aPS3e and RPCS3's Advanced tab. Slower; for a crash in that thread. Off by default. Takes effect when a game boots.",
+        NULL, "android",
+        { {"disabled", NULL}, {"enabled", NULL}, {NULL, NULL} },
+        "disabled"
+    },
+    {
+        "rpcs3_strict_texture_flushing", "Strict Texture Flushing", NULL,
+        "Flushes textures back to guest memory exactly, as in RPCS3's Advanced tab. Slower; fixes some games' graphics. Off by default. Takes effect when a game boots.",
+        NULL, "android",
+        { {"disabled", NULL}, {"enabled", NULL}, {NULL, NULL} },
+        "disabled"
     },
     // ==================== HIDDEN ====================
     // Not in the menu, as RPCS3 keeps them out of its settings dialog (they

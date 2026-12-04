@@ -177,6 +177,7 @@ struct cfg_root : cfg::node
 		cfg::_bool decr_memory_layout{ this, "DECR memory layout", false}; // Force enable increased allowed main memory range as DECR console
 		cfg::_bool host_label_synchronization{ this, "Allow Host GPU Labels", false };
 		cfg::_bool disable_msl_fast_math{ this, "Disable MSL Fast Math", false };
+		cfg::_bool force_convert_texture{ this, "Force Convert Texture", false }; // aPS3e: 16-bit colour surfaces as 8888
 		cfg::_bool disable_async_host_memory_manager{ this, "Disable Asynchronous Memory Manager", false, true };
 		cfg::_enum<output_scaling_mode> output_scaling{ this, "Output Scaling Mode", output_scaling_mode::bilinear, true };
 		cfg::_bool record_with_overlays{ this, "Record With Overlays", true, true };
@@ -195,6 +196,35 @@ struct cfg_root : cfg::node
 			cfg::_enum<vk_gpu_scheduler_mode> asynchronous_scheduler{ this, "Asynchronous Queue Scheduler", vk_gpu_scheduler_mode::safe };
 			cfg::uint<256, 65536> vram_allocation_limit{ this, "VRAM allocation limit (MB)", 65536, false };
 			cfg::_bool use_rebar_upload_heap{ this, "Use Re-BAR for GPU uploads", true, false };
+
+			// Switches that make the renderer behave as if the GPU lacked a
+			// feature (as in aPS3e), for a driver that reports one it cannot
+			// really do. All off.
+			struct node_vk_debug : cfg::node
+			{
+				node_vk_debug(cfg::node* _this) : cfg::node(_this, "Debug") {}
+
+				cfg::_bool disable_barycentric_coords{ this, "disable_barycentric_coords", false };
+				cfg::_bool disable_conditional_rendering{ this, "disable_conditional_rendering", false };
+				cfg::_bool disable_debug_utils{ this, "disable_debug_utils", false };
+				cfg::_bool disable_external_memory_host{ this, "disable_external_memory_host", false };
+				cfg::_bool disable_framebuffer_loops{ this, "disable_framebuffer_loops", false };
+				cfg::_bool disable_sampler_mirror_clamped{ this, "disable_sampler_mirror_clamped", false };
+				cfg::_bool disable_shader_stencil_export{ this, "disable_shader_stencil_export", false };
+				cfg::_bool disable_surface_capabilities_2{ this, "disable_surface_capabilities_2", false };
+				cfg::_bool disable_synchronization_2{ this, "disable_synchronization_2", false };
+				cfg::_bool disable_unrestricted_depth_range{ this, "disable_unrestricted_depth_range", false };
+				cfg::_bool disable_extended_device_fault{ this, "disable_extended_device_fault", false };
+				cfg::_bool disable_texture_compression_bc{ this, "disable_texture_compression_bc", false };
+				cfg::_bool disable_multidraw{ this, "disable_multidraw", false };
+				cfg::_bool disable_depth_clamp{ this, "disable_depth_clamp", false };
+				cfg::_bool disable_shader_clip_distance{ this, "disable_shader_clip_distance", false };
+				cfg::_bool disable_depth_bounds{ this, "disable_depth_bounds", false };
+				cfg::_bool disable_large_points{ this, "disable_large_points", false };
+				cfg::_bool disable_wide_lines{ this, "disable_wide_lines", false };
+				cfg::_bool disable_logic_op{ this, "disable_logic_op", false };
+
+			} debug{ this };
 
 		} vk{ this };
 

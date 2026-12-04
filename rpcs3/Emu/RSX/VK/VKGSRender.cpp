@@ -38,6 +38,25 @@ namespace vk
 		const VkComponentMapping o_rgb = { VK_COMPONENT_SWIZZLE_R, VK_COMPONENT_SWIZZLE_G, VK_COMPONENT_SWIZZLE_B, VK_COMPONENT_SWIZZLE_ONE };
 		const VkComponentMapping z_rgb = { VK_COMPONENT_SWIZZLE_R, VK_COMPONENT_SWIZZLE_G, VK_COMPONENT_SWIZZLE_B, VK_COMPONENT_SWIZZLE_ZERO };
 
+		// aPS3e's Force Convert Texture: the 16-bit surfaces as 8888, for a GPU
+		// that has no 5-6-5 or 1-5-5-5 colour attachments (read once, as the
+		// device does not change while the renderer runs)
+		static const bool s_force_convert = g_cfg.video.force_convert_texture.get();
+		if (s_force_convert)
+		{
+			switch (color_format)
+			{
+			case rsx::surface_color_format::r5g6b5:
+				return std::make_pair(VK_FORMAT_B8G8R8A8_UNORM, vk::default_component_map);
+			case rsx::surface_color_format::x1r5g5b5_o1r5g5b5:
+				return std::make_pair(VK_FORMAT_B8G8R8A8_UNORM, o_rgb);
+			case rsx::surface_color_format::x1r5g5b5_z1r5g5b5:
+				return std::make_pair(VK_FORMAT_B8G8R8A8_UNORM, z_rgb);
+			default:
+				break;
+			}
+		}
+
 		switch (color_format)
 		{
 #if !defined(__APPLE__) || !defined(ARCH_X64)

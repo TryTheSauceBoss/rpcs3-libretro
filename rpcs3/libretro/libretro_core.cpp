@@ -859,6 +859,31 @@ static void libretro_apply_core_options()
     g_cfg.video.force_hw_MSAA_resolve.set(enabled("rpcs3_force_hw_msaa_resolve", "disabled"));
     g_cfg.video.handle_tiled_memory.set(enabled("rpcs3_handle_tiled_memory", "disabled"));
     g_cfg.video.vk.use_rebar_upload_heap.set(enabled("rpcs3_use_rebar", "enabled"));
+
+    g_cfg.video.disable_vulkan_mem_allocator.set(enabled("rpcs3_disable_vma", "disabled"));
+    g_cfg.video.disable_async_host_memory_manager.set(enabled("rpcs3_disable_async_memory", "disabled"));
+    g_cfg.video.strict_texture_flushing.set(enabled("rpcs3_strict_texture_flushing", "disabled"));
+    g_cfg.video.force_convert_texture.set(enabled("rpcs3_force_convert_texture", "disabled"));
+    // aPS3e's Vulkan debug switches: each acts as if the driver lacked a feature
+    g_cfg.video.vk.debug.disable_barycentric_coords.set(enabled("rpcs3_vk_disable_barycentric_coords", "disabled"));
+    g_cfg.video.vk.debug.disable_conditional_rendering.set(enabled("rpcs3_vk_disable_conditional_rendering", "disabled"));
+    g_cfg.video.vk.debug.disable_debug_utils.set(enabled("rpcs3_vk_disable_debug_utils", "disabled"));
+    g_cfg.video.vk.debug.disable_external_memory_host.set(enabled("rpcs3_vk_disable_external_memory_host", "disabled"));
+    g_cfg.video.vk.debug.disable_framebuffer_loops.set(enabled("rpcs3_vk_disable_framebuffer_loops", "disabled"));
+    g_cfg.video.vk.debug.disable_sampler_mirror_clamped.set(enabled("rpcs3_vk_disable_sampler_mirror_clamped", "disabled"));
+    g_cfg.video.vk.debug.disable_shader_stencil_export.set(enabled("rpcs3_vk_disable_shader_stencil_export", "disabled"));
+    g_cfg.video.vk.debug.disable_surface_capabilities_2.set(enabled("rpcs3_vk_disable_surface_capabilities_2", "disabled"));
+    g_cfg.video.vk.debug.disable_synchronization_2.set(enabled("rpcs3_vk_disable_synchronization_2", "disabled"));
+    g_cfg.video.vk.debug.disable_unrestricted_depth_range.set(enabled("rpcs3_vk_disable_unrestricted_depth_range", "disabled"));
+    g_cfg.video.vk.debug.disable_extended_device_fault.set(enabled("rpcs3_vk_disable_extended_device_fault", "disabled"));
+    g_cfg.video.vk.debug.disable_texture_compression_bc.set(enabled("rpcs3_vk_disable_texture_compression_bc", "disabled"));
+    g_cfg.video.vk.debug.disable_multidraw.set(enabled("rpcs3_vk_disable_multidraw", "disabled"));
+    g_cfg.video.vk.debug.disable_depth_clamp.set(enabled("rpcs3_vk_disable_depth_clamp", "disabled"));
+    g_cfg.video.vk.debug.disable_shader_clip_distance.set(enabled("rpcs3_vk_disable_shader_clip_distance", "disabled"));
+    g_cfg.video.vk.debug.disable_depth_bounds.set(enabled("rpcs3_vk_disable_depth_bounds", "disabled"));
+    g_cfg.video.vk.debug.disable_large_points.set(enabled("rpcs3_vk_disable_large_points", "disabled"));
+    g_cfg.video.vk.debug.disable_wide_lines.set(enabled("rpcs3_vk_disable_wide_lines", "disabled"));
+    g_cfg.video.vk.debug.disable_logic_op.set(enabled("rpcs3_vk_disable_logic_op", "disabled"));
     g_cfg.core.max_cpu_preempt_count_per_frame.set(std::clamp(std::atoi(get_option_value("rpcs3_max_preempt_count", "0").c_str()), 0, 400));
     g_cfg.core.ppu_threads.set(std::clamp(std::atoi(get_option_value("rpcs3_ppu_threads", "2").c_str()), 1, 8));
     g_cfg.core.llvm_threads.set(std::clamp(std::atoi(get_option_value("rpcs3_llvm_threads", "0").c_str()), 0, 1024));
