@@ -709,7 +709,6 @@ target_link_libraries(rpcs3_emu
         3rdparty::openxr
         3rdparty::glew
         3rdparty::libusb
-        3rdparty::hidapi
         3rdparty::wolfssl
         3rdparty::soundtouch
         3rdparty::miniupnpc
