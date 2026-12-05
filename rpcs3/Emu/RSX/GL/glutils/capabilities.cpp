@@ -96,6 +96,23 @@ namespace gl
 
 		CHECK_EXTENSION_SUPPORT(ARB_shader_storage_buffer_object);
 
+		CHECK_EXTENSION_SUPPORT(ARB_framebuffer_no_attachments);
+
+		CHECK_EXTENSION_SUPPORT(ARB_robustness);
+
+		// Used to share frames with the OpenXR handler
+		CHECK_EXTENSION_SUPPORT(EXT_memory_object);
+
+		CHECK_EXTENSION_SUPPORT(EXT_memory_object_win32);
+
+		CHECK_EXTENSION_SUPPORT(EXT_memory_object_fd);
+
+		CHECK_EXTENSION_SUPPORT(EXT_semaphore);
+
+		CHECK_EXTENSION_SUPPORT(EXT_semaphore_win32);
+
+		CHECK_EXTENSION_SUPPORT(EXT_semaphore_fd);
+
 #undef CHECK_EXTENSION_SUPPORT
 
 		// Ask the version as well as the list, because the list is not the

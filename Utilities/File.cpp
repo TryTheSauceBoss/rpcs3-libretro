@@ -190,6 +190,10 @@ static fs::error to_error(DWORD e)
 #include <sys/mount.h>
 #endif
 
+#if defined(__DragonFly__) || defined(__FreeBSD__) || defined(__NetBSD__)
+#include <sys/sysctl.h>
+#endif
+
 static fs::error to_error(int e)
 {
 	switch (e)
@@ -1631,8 +1635,29 @@ bool fs::rename(const std::string& from, const std::string& to, bool overwrite)
 	}
 
 #ifdef _WIN32
-	const auto ws1 = to_wchar(from);
-	const auto ws2 = to_wchar(to);
+	// MoveFileExW fails with ERROR_INVALID_PARAMETER on some Windows builds if a directory path ends with a delimiter
+	const auto trim_delim = [](std::string_view path) -> std::string_view
+	{
+		const usz pos = path.find_last_not_of(delim);
+
+		// Keep the delimiter of a root path (e.g. "C:/")
+		if (pos == umax || (pos == 1 && path[1] == ':'))
+		{
+			return path;
+		}
+
+		return path.substr(0, pos + 1);
+	};
+
+	const std::string_view from_trim = trim_delim(from);
+	const std::string_view to_trim = trim_delim(to);
+
+	// Only strip the delimiters of an existing directory, so a path such as "file.txt/" still fails
+	const bool trim = (from_trim.size() != from.size() || to_trim.size() != to.size()) && is_dir(from);
+
+	// to_wchar() requires a null-terminated string
+	const auto ws1 = to_wchar(trim ? std::string(from_trim) : from);
+	const auto ws2 = to_wchar(trim ? std::string(to_trim) : to);
 
 	if (!MoveFileExW(ws1.get(), ws2.get(), overwrite ? MOVEFILE_REPLACE_EXISTING : 0))
 	{
@@ -2557,7 +2582,7 @@ std::string fs::get_executable_path()
 		GetModuleFileNameW(nullptr, buffer.data(), size);
 		return wchar_to_utf8(buffer.data());
 #elif defined(__APPLE__)
-		char bin_path[PATH_MAX];
+		char bin_path[PATH_MAX]{};
 		uint32_t bin_path_size = sizeof(bin_path);
 		if (_NSGetExecutablePath(bin_path, &bin_path_size) != 0)
 		{
@@ -2576,7 +2601,7 @@ std::string fs::get_executable_path()
 
 		std::cout << "No AppImage path found, checking for executable" << std::endl;
 
-		char exe_path[PATH_MAX];
+		char exe_path[PATH_MAX]{};
 		const ssize_t len = ::readlink("/proc/self/exe", exe_path, sizeof(exe_path) - 1);
 
 		if (len == -1)
@@ -2604,7 +2629,7 @@ std::string fs::get_executable_dir()
 	// Use magic static
 	static const std::string s_exe_dir = []
 	{
-		std::string exe_path = get_executable_path();
+		const std::string exe_path = get_executable_path();
 		if (exe_path.empty())
 		{
 			return exe_path;
@@ -2616,6 +2641,100 @@ std::string fs::get_executable_dir()
 	return s_exe_dir;
 #endif
 }
+
+const std::string& fs::get_real_executable_path()
+{
+	static const std::string s_dir = []
+	{
+#ifdef _WIN32
+		return fs::get_executable_path();
+#else
+		char exe_path[PATH_MAX]{};
+#if defined(__APPLE__)
+		u32 bufsize = PATH_MAX;
+		if (_NSGetExecutablePath(exe_path, &bufsize) != 0)
+		{
+			return std::string{};
+		}
+#elif defined(KERN_PROC_PATHNAME)
+		usz bufsize = PATH_MAX;
+		int mib[] = {
+			CTL_KERN,
+#if defined(__NetBSD__)
+			KERN_PROC_ARGS,
+			-1,
+			KERN_PROC_PATHNAME,
+#else
+			KERN_PROC,
+			KERN_PROC_PATHNAME,
+			-1,
+#endif
+		};
+		if (sysctl(mib, sizeof(mib) / sizeof(mib[0]), exe_path, &bufsize, NULL, 0) < 0)
+		{
+			return std::string{};
+		}
+#else
+#if defined(__linux__)
+		const ssize_t len = ::readlink("/proc/self/exe", exe_path, PATH_MAX - 1);
+#elif defined(__sun)
+		const ssize_t len = ::readlink("/proc/self/path/a.out", exe_path, PATH_MAX - 1);
+#else
+		const ssize_t len = ::readlink("/proc/curproc/file", exe_path, PATH_MAX - 1);
+#endif
+		if (len < 0)
+		{
+			return std::string{};
+		}
+
+		exe_path[len] = '\0';
+#endif
+		return std::string(exe_path);
+#endif
+	}();
+
+	return s_dir;
+}
+
+const std::string& fs::get_real_executable_dir()
+{
+	// Use magic static
+	static const std::string s_exe_dir = []
+	{
+		const std::string exe_path = get_real_executable_path();
+		if (exe_path.empty())
+		{
+			return exe_path;
+		}
+
+		return get_parent_dir(exe_path) + "/";
+	}();
+
+	return s_exe_dir;
+}
+
+#ifndef _WIN32
+const std::string& fs::get_resources_dir()
+{
+	static const std::string s_dir = []
+	{
+		const std::string exe_dir = fs::get_real_executable_dir();
+		if (exe_dir.empty())
+		{
+			return std::string{};
+		}
+
+#ifdef __APPLE__
+		return exe_dir + "../Resources/";
+#else
+		return exe_dir + "../share/rpcs3/";
+#endif
+
+	}();
+
+	return s_dir;
+}
+#endif
 
 const std::string& fs::get_config_dir([[maybe_unused]] bool get_config_subdirectory)
 {

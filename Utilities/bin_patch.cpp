@@ -19,6 +19,8 @@
 
 LOG_CHANNEL(patch_log, "PAT");
 
+extern u32 ppu_generate_id(std::string_view name);
+
 template <>
 void fmt_class_string<YAML::NodeType::value>::format(std::string& out, u64 arg)
 {
@@ -917,7 +919,7 @@ void unmap_vm_area(std::shared_ptr<vm::block_t>& ptr)
 }
 
 // Returns old 'applied' size
-static usz apply_modification(std::vector<u32>& applied, patch_engine::patch_info& patch, std::function<u8*(u32, u32)> mem_translate, u32 filesz, u32 min_addr)
+static usz apply_modification(std::vector<u32>& applied, patch_engine::patch_info& patch, std::function<u8*(u32, u32)> mem_translate, u32 filesz, u32 min_addr, bool log_skipped, u32& skipped)
 {
 	const usz old_applied_size = applied.size();
 
@@ -968,7 +970,7 @@ static usz apply_modification(std::vector<u32>& applied, patch_engine::patch_inf
 
 			u64 flags = vm::alloc_unwritable;
 
-			switch (p.offset % patch_engine::mem_protection::mask)
+			switch (p.offset & patch_engine::mem_protection::mask)
 			{
 			case patch_engine::mem_protection::wx: flags = vm::alloc_executable; break;
 			case patch_engine::mem_protection::ro: break;
@@ -1119,6 +1121,13 @@ static usz apply_modification(std::vector<u32>& applied, patch_engine::patch_inf
 		if (!ptr && memory_size != 0 && !relocate_instructions_at)
 		{
 			// Memory translation failed
+			if (log_skipped)
+			{
+				patch_log.warning("Skipped patch entry %d (type='%s', address=0x%x): memory translation failed (hash='%s', description='%s')",
+					&p - patch.data_list.data(), p.type, p.offset, patch.hash, patch.description);
+			}
+
+			skipped++;
 			continue;
 		}
 
@@ -1154,7 +1163,15 @@ static usz apply_modification(std::vector<u32>& applied, patch_engine::patch_inf
 				continue;
 			}
 
-			const u32 alloc_size = utils::align(static_cast<u32>(p.value.long_value + 1) * 4, 0x10000);
+			// Include the return hook, and leave room for 64 KiB allocation alignment.
+			if (p.value.long_value >= (u32{umax} & -0x10000) / 4)
+			{
+				fmt::throw_exception("Invalid calloc instruction count %u at 0x%x (patch '%s', hash '%s')",
+					p.value.long_value, out_branch, patch.description, patch.hash);
+			}
+
+			const u32 code_size = static_cast<u32>(p.value.long_value + 1) * 4;
+			const u32 alloc_size = utils::align(code_size, 0x10000);
 
 			// Check if should maybe reuse previous code cave allocation (0 size)
 			if (alloc_size - 4 != 0)
@@ -1228,6 +1245,15 @@ static usz apply_modification(std::vector<u32>& applied, patch_engine::patch_inf
 			g_fxo->need<ppu_patch_block_registry_t>();
 			g_fxo->get<ppu_patch_block_registry_t>().block_addresses.insert(resval);
 
+			// The return hook is a host callback too, not a non-returning GHC function
+			// ARM64 must escape to the gateway if this callback returns
+			g_fxo->get<ppu_patch_block_registry_t>().block_addresses.insert(addr + static_cast<u32>(p.value.long_value) * 4);
+
+			// Keep the initialized helper extent separate from its allocation padding
+			auto& ranges = g_fxo->get<ppu_patch_block_registry_t>().code_ranges;
+			std::erase_if(ranges, [addr](const auto& range) { return range.addr == addr; });
+			ranges.push_back({addr, code_size, fmt::format("%s (hash '%s')", patch.description, patch.hash)});
+
 			relocate_instructions_at = addr;
 			break;
 		}
@@ -1267,9 +1293,10 @@ static usz apply_modification(std::vector<u32>& applied, patch_engine::patch_inf
 			if (func_name.starts_with("0x"sv))
 			{
 				// Raw hexadecimal-formatted FNID (real function name cannot contain a digit at the start, derived from C/CPP which were used in PS3 development)
-				const auto result = std::from_chars(func_name.data() + 2, func_name.data() + func_name.size() - 2, id, 16);
-
-				if (result.ec != std::errc() || str.data() + sep_pos != result.ptr)
+				const std::string_view hex = func_name.substr(2);
+				const auto result = std::from_chars(hex.data(), hex.data() + hex.size(), id, 16);
+				
+				if (result.ec != std::errc() || result.ptr != hex.data() + hex.size())
 				{
 					continue;
 				}
@@ -1584,6 +1611,8 @@ void patch_engine::apply(std::vector<u32>& applied_total, const std::string& nam
 		{
 			if (!patch->patch_group.empty())
 			{
+				std::lock_guard lock(m_mutex);
+
 				if (!m_applied_groups.insert(patch->patch_group).second)
 				{
 					patch.reset();
@@ -1599,12 +1628,39 @@ void patch_engine::apply(std::vector<u32>& applied_total, const std::string& nam
 		{
 			if (patch)
 			{
-				const usz old_size = apply_modification(applied_total, *patch, mem_translate, filesz, min_addr);
+				// Patches can be applied repeatedly (e.g. SPU images), log the result only the first time
+				auto log_key = std::make_pair(patch->hash, patch->description);
+				bool log_result = false;
 
-				if (applied_total.size() != old_size)
+				if (reader_lock lock(m_mutex); !m_logged_patches.contains(log_key))
+				{
+					log_result = true;
+				}
+
+				u32 skipped = 0;
+				const usz old_size = apply_modification(applied_total, *patch, mem_translate, filesz, min_addr, log_result, skipped);
+				const usz count = applied_total.size() - old_size;
+
+				if (!log_result || (!count && !skipped))
+				{
+					continue;
+				}
+
+				if (std::lock_guard lock(m_mutex); !m_logged_patches.emplace(std::move(log_key)).second)
+				{
+					// Already logged by another thread
+					continue;
+				}
+
+				if (!skipped)
 				{
 					patch_log.success("Applied patch (hash='%s', description='%s', author='%s', patch_version='%s', file_version='%s') (<- %u)",
-						patch->hash, patch->description, patch->author, patch->patch_version, patch->version, applied_total.size() - old_size);
+						patch->hash, patch->description, patch->author, patch->patch_version, patch->version, count);
+				}
+				else
+				{
+					patch_log.warning("%s patch (hash='%s', description='%s', author='%s', patch_version='%s', file_version='%s') (<- %u, skipped %u)",
+						count ? "Applied" : "Failed to apply", patch->hash, patch->description, patch->author, patch->patch_version, patch->version, count, skipped);
 				}
 			}
 		}
@@ -1630,6 +1686,12 @@ void patch_engine::unload(const std::string& name)
 			// Deallocate used memory
 			if (u32 addr = std::exchange(entry.alloc_addr, 0))
 			{
+				if (auto* registry = g_fxo->try_get<ppu_patch_block_registry_t>())
+				{
+					std::erase_if(registry->code_ranges,
+						[addr](const auto& range) { return range.addr == addr; });
+				}
+
 				vm::dealloc(addr);
 
 				auto alloc_map = vm::get(vm::any, addr);

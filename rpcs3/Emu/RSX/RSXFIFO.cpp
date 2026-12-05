@@ -31,6 +31,16 @@ namespace rsx
 
 		u32 FIFO_control::translate_address(u32 address) const
 		{
+			if (m_thread->get_context()->fw.is_fifo_rsx_local)
+			{
+				if (address >= m_thread->local_mem_size)
+				{
+					return umax;
+				}
+
+				return rsx::constants::local_mem_base + address;
+			}
+
 			return m_iotable->get_addr(address);
 		}
 
@@ -55,6 +65,17 @@ namespace rsx
 			m_fifo_pos = position - (count ? 4 : 0);
 			m_args_ptr = m_iotable->get_addr(m_fifo_pos);
 			m_command_reg = (m_cmd & 0xffff) + m_command_inc * (((m_cmd >> 18) - count) & 0x7ff) - m_command_inc;
+			m_next_cmd_entry = position + m_remaining_commands * 4;
+		}
+
+		void FIFO_control::set_channel(RsxDmaControl* ctrl)
+		{
+			invalidate_cache();
+
+			m_ctrl = ctrl;
+			m_memwatch_addr = 0;
+			m_memwatch_cmp = 0;
+			m_remaining_commands = 0;
 		}
 
 		void FIFO_control::inc_get(bool wait)
@@ -64,11 +85,12 @@ namespace rsx
 			if (!m_cache_size && wait && read_put<false>() == m_fifo_pos)
 			{
 				// NOTE: Only supposed to be invoked to wait for a single arg on command[0] (4 bytes)
-				// Wait for put to allow us to procceed execution
+				// Wait for put to allow us to proceed execution
 				sync_get();
 				invalidate_cache();
 
-				while (read_put() == m_fifo_pos && !Emu.IsStopped())
+				// NOTE: lv2 waits for a freed context to go away, which only happens once this command returns
+				while (read_put() == m_fifo_pos && !Emu.IsStopped() && !m_thread->get_context()->fw.free_requested)
 				{
 					m_thread->cpu_wait({});
 				}
@@ -106,7 +128,7 @@ namespace rsx
 
 				m_cache_addr = addr & -128;
 
-				const u32 addr1 = m_iotable->get_addr(m_cache_addr);
+				const u32 addr1 = translate_address(m_cache_addr);
 
 				if (addr1 == umax)
 				{
@@ -114,12 +136,24 @@ namespace rsx
 					return {false, FIFO_ERROR};
 				}
 
+				if (addr == m_next_cmd_entry)
+				{
+					 if (u32 cmd = vm::read32(addr1 | (addr & 127)); cmd & RSX_METHOD_NON_METHOD_CMD_MASK)
+					 {
+					 	// FIFO control commands (including invalid)
+					 	// No GET update here
+					 	m_cache_addr = addr;
+					 	m_cache_size = 4;
+					 	return {true, cmd};
+					 }
+				}
+
 				m_cache_size = std::min<u32>((put | 0x7f) - m_cache_addr, u32{sizeof(m_cache)} - 1) + 1;
 
 				if (0x100000 - (m_cache_addr & 0xfffff) < m_cache_size)
 				{
 					// Check if memory layout changes in the next 1MB page boundary
-					if ((addr1 >> 20) + 1 != (m_iotable->get_addr(m_cache_addr + 0x100000) >> 20))
+					if ((addr1 >> 20) + 1 != (translate_address(m_cache_addr + 0x100000) >> 20))
 					{
 						// Trim cache as needed if memory layout changes
 						m_cache_size = 0x100000 - (m_cache_addr & 0xfffff);
@@ -145,6 +179,9 @@ namespace rsx
 				u64 start_time = 0;
 				u32 bytes_read = 0;
 
+				u32 fifo_code_path = m_next_cmd_entry;
+				ensure(m_next_cmd_entry >= m_fifo_pos && m_next_cmd_entry < m_fifo_pos + 8192);
+
 				// Find the next set bit after every iteration
 				for (int i = 0;; i = (std::countr_zero<u32>(std::rotl<u8>(to_fetch, 0 - i - 1)) + i + 1) % 8)
 				{
@@ -160,6 +197,38 @@ namespace rsx
 						{
 							// The fetch of the cache line content has been successful, unset its bit
 							to_fetch &= ~(1u << i);
+
+							if ((to_fetch & ((1u << i) - 1)) == 0)
+							{
+								const u32 highest_clear = std::min<u32>(m_cache_size, to_fetch ? std::bit_width<u8>(to_fetch & ~(to_fetch - 1)) * 128 - 128 : bytes_read + 128);
+
+								ensure(highest_clear <= 1024);
+
+								const u32 high_addr = m_cache_addr + highest_clear;
+
+								while (fifo_code_path < high_addr)
+								{
+									const auto cmd = read_from_ptr_unsafe<be_t<u32>>(+m_cache[0], fifo_code_path - m_cache_addr);
+
+									if (cmd & RSX_METHOD_NON_METHOD_CMD_MASK) [[unlikely]]
+									{
+										// FIFO control commands (including invalid)
+										fifo_code_path += 4;
+										break;
+									}
+
+									const u32 count = (cmd >> 18) & 0x7ff;
+									fifo_code_path += count * 4 + 4;
+								}
+
+
+								if (fifo_code_path < high_addr)
+								{
+									// Cache trimmed due to FIFO control command
+									m_cache_size = std::max<u32>(fifo_code_path, addr + 4) - m_cache_addr;
+									break;
+								}
+							}
 
 							if (!to_fetch)
 							{
@@ -214,6 +283,7 @@ namespace rsx
 				atomic_fence_seq_cst();
 			}
 
+			ensure(addr < m_cache_addr + m_cache_size);
 			const auto ret = read_from_ptr_unsafe<be_t<u32>>(+m_cache[0], addr - m_cache_addr);
 			return {true, ret};
 		}
@@ -223,6 +293,7 @@ namespace rsx
 			invalidate_cache();
 
 			m_thread->last_code_jump = m_fifo_pos;
+			m_next_cmd_entry = get;
 
 			if (spin_cmd && m_fifo_pos == get)
 			{
@@ -257,7 +328,7 @@ namespace rsx
 			// Return a raw pointer to contiguous memory
 			constexpr u32 _1M = 0x100000;
 			const u32 size = length_in_words * sizeof(u32);
-			const u32 from = m_iotable->get_addr(m_fifo_pos);
+			const u32 from = translate_address(m_fifo_pos);
 
 			for (u32 remaining = size, addr = m_fifo_pos, ptr = from; remaining > 0;)
 			{
@@ -269,7 +340,7 @@ namespace rsx
 				}
 
 				remaining -= available;
-				const u32 next_ptr = m_iotable->get_addr(next_block);
+				const u32 next_ptr = translate_address(next_block);
 				if (next_ptr != (ptr + available))
 				{
 					return { static_cast<const u32*>(vm::base(from)), (size - remaining) / sizeof(u32)};
@@ -375,7 +446,7 @@ namespace rsx
 			{
 				if (m_fifo_pos == m_memwatch_addr)
 				{
-					if (const u32 addr = m_iotable->get_addr(m_memwatch_addr); addr + 1)
+					if (const u32 addr = translate_address(m_memwatch_addr); addr + 1)
 					{
 						if (vm::read32(addr) == m_memwatch_cmp)
 						{
@@ -401,7 +472,7 @@ namespace rsx
 					return;
 				}
 
-				if (const u32 addr = m_iotable->get_addr(m_fifo_pos); addr + 1)
+				if (const u32 addr = translate_address(m_fifo_pos); addr + 1)
 				{
 					m_cmd = vm::read32(addr);
 				}
@@ -426,6 +497,8 @@ namespace rsx
 
 			if (m_cmd & RSX_METHOD_NON_METHOD_CMD_MASK) [[unlikely]]
 			{
+				m_next_cmd_entry = umax;
+
 				if ((m_cmd & RSX_METHOD_OLD_JUMP_CMD_MASK) == RSX_METHOD_OLD_JUMP_CMD ||
 					(m_cmd & RSX_METHOD_NEW_JUMP_CMD_MASK) == RSX_METHOD_NEW_JUMP_CMD ||
 					(m_cmd & RSX_METHOD_CALL_CMD_MASK) == RSX_METHOD_CALL_CMD ||
@@ -443,6 +516,8 @@ namespace rsx
 
 			ensure(!m_remaining_commands);
 			const u32 count = (m_cmd >> 18) & 0x7ff;
+
+			m_next_cmd_entry = m_fifo_pos + count * 4 + 4;
 
 			if (!count)
 			{
@@ -475,8 +550,12 @@ namespace rsx
 					}
 					else
 					{
+						// Rewind to the header so read_unsafe() resumes from the first argument
+						// (it pre-increments both the FIFO position and the method register)
 						data.reg = FIFO_EMPTY;
-						m_command_reg = m_cmd & 0xfffc;
+						m_fifo_pos -= 4;
+						m_command_inc = ((m_cmd & RSX_METHOD_NON_INCREMENT_CMD_MASK) == RSX_METHOD_NON_INCREMENT_CMD) ? 0 : 4;
+						m_command_reg = (m_cmd & 0xfffc) - m_command_inc;
 						m_remaining_commands++;
 					}
 
@@ -490,7 +569,7 @@ namespace rsx
 			inc_get(true); // Wait for data block to become available
 
 			// Validate the args ptr if the command attempts to read from it
-			m_args_ptr = m_iotable->get_addr(m_fifo_pos);
+			m_args_ptr = translate_address(m_fifo_pos);
 			if (m_args_ptr == umax) [[unlikely]]
 			{
 				// Optional recovery
@@ -768,7 +847,7 @@ namespace rsx
 				// Optimize returning to another CALL
 				if ((ctrl->put & ~3) != fifo_ret_addr)
 				{
-					if (u32 addr = iomap_table.get_addr(fifo_ret_addr); addr != umax)
+					if (u32 addr = fifo_ctrl->translate_address(fifo_ret_addr); addr != umax)
 					{
 						const u32 cmd0 = vm::read32(addr);
 
@@ -857,7 +936,7 @@ namespace rsx
 
 								for (u32 i = 1; i < remaining && fifo_ctrl->get_pos() + i * 4 != (ctrl->put & ~3); i++)
 								{
-									replay_cmd.rsx_command = std::make_pair(0, vm::read32(iomap_table.get_addr(fifo_ctrl->get_pos()) + (i * 4)));
+									replay_cmd.rsx_command = std::make_pair(0, vm::read32(fifo_ctrl->translate_address(fifo_ctrl->get_pos()) + (i * 4)));
 
 									commands.push_back(replay_cmd);
 								}
@@ -883,13 +962,13 @@ namespace rsx
 				case FIFO::EMIT_END:
 				{
 					// Emit end command to close existing scope
-					AUDIT(in_begin_end);
+					AUDIT(m_ctx->in_begin_end);
 					methods[NV4097_SET_BEGIN_END](m_ctx, NV4097_SET_BEGIN_END, 0);
 					break;
 				}
 				case FIFO::EMIT_BARRIER:
 				{
-					AUDIT(in_begin_end);
+					AUDIT(m_ctx->in_begin_end);
 					methods[NV4097_SET_BEGIN_END](m_ctx, NV4097_SET_BEGIN_END, 0);
 					methods[NV4097_SET_BEGIN_END](m_ctx, NV4097_SET_BEGIN_END, m_flattener.get_primitive());
 					break;
@@ -912,6 +991,13 @@ namespace rsx
 
 			m_ctx->register_state->decode(reg, value);
 
+			const bool value_changed = m_ctx->register_state->latch != value;
+			if (value_changed)
+			{
+				// Mark the decoded draw state that depends on this register. Applies to method registers too.
+				m_ctx->draw_state.pending |= draw_state_signals[reg];
+			}
+
 			if (auto method = methods[reg])
 			{
 				method(m_ctx, reg, value);
@@ -922,10 +1008,10 @@ namespace rsx
 					break;
 				}
 			}
-			else if (m_ctx->register_state->latch != value)
+			else if (value_changed)
 			{
 				// Something changed, set signal flags if any specified
-				m_graphics_state |= state_signals[reg];
+				m_ctx->graphics_state |= state_signals[reg];
 			}
 		}
 		while (fifo_ctrl->read_unsafe(command));

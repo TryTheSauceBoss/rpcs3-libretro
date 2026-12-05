@@ -4,6 +4,7 @@ What changed in the libretro core of this fork, newest first. Changes that come 
 
 ## December 2026
 
+- Merged upstream RPCS3 build 20690 (07fc5bc0). The game settings database (`config_database.dat`) is still the one from build 20243: the host it comes from was not reachable when this was merged. OpenXR (VR headset support, new upstream) is off in this build.
 - New core option, Texture Upload Mode (Android category): CPU decodes every texture on the CPU instead of letting the GPU do it, as aPS3e's option of the same name. For a GPU or driver whose texture decoding draws wrongly. Default is GPU, which is what the core did before.
 - Android: the 90-frame wait below now really happens. The core had marked the Vulkan hardware context as accepted but left "draw through memory" on, so the game was booted inside the load, before RetroArch's Vulkan device existed, and the first launch stayed black until a Reset.
 - Android: the game boots 90 frames (about a second and a half) after the frontend's Vulkan context came up, and not at its first frame. RetroArch took that context down and made a new device (the custom Vulkan driver's) about a second and a half after the first one, and a game already booted then ran its renderer on a device that was gone: every shader failed to compile and the screen stayed black. `rpcs3_android_trace.log` now also names the core build and each Vulkan context step, in order.

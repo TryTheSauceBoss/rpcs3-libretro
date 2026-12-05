@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "pad_thread.h"
 #include "product_info.h"
+#include "Emu/Io/openxr/openxr_thread.h"
 
 #include "Emu/Io/Null/NullPadHandler.h"
 #include "Emu/Io/interception.h"
@@ -59,11 +60,15 @@ pad_thread::pad_thread(void* curthread, void* curwindow, std::string_view title_
 pad_thread::~pad_thread()
 {
 	pad::g_pad_thread = nullptr;
+
+#ifdef HAVE_OPENXR
+	openxr::set_consumer(openxr::consumer::pad_thread, false);
+#endif
 }
 
 void pad_thread::Init()
 {
-	std::lock_guard lock(pad::g_pad_mutex);
+	std::unique_lock lock(pad::g_pad_mutex);
 
 	// Cache old settings if possible
 	std::array<pad_setting, CELL_PAD_MAX_PORT_NUM> pad_settings;
@@ -199,7 +204,11 @@ void pad_thread::Init()
 			}
 		}
 
-		pad->is_fake_pad = ((g_cfg.io.move == move_handler::real || g_cfg.io.move == move_handler::fake) && i >= (static_cast<u32>(CELL_PAD_MAX_PORT_NUM) - static_cast<u32>(CELL_GEM_MAX_NUM)))
+		pad->is_fake_pad = ((g_cfg.io.move == move_handler::real || g_cfg.io.move == move_handler::fake
+#ifdef HAVE_OPENXR
+			|| g_cfg.io.move == move_handler::openxr
+#endif
+			) && i >= (static_cast<u32>(CELL_PAD_MAX_PORT_NUM) - static_cast<u32>(CELL_GEM_MAX_NUM)))
 			|| (pad->m_class_type >= CELL_PAD_FAKE_TYPE_FIRST && pad->m_class_type < CELL_PAD_FAKE_TYPE_LAST);
 		connect_usb_controller(i, input::get_product_by_vid_pid(pad->m_vendor_id, pad->m_product_id));
 	}
@@ -226,8 +235,36 @@ void pad_thread::Init()
 		}
 	}
 
-	// Initialize active mouse and keyboard. Activate pad handler if one exists.
-	input::set_mouse_and_keyboard(m_handlers.contains(pad_handler::keyboard) ? input::active_mouse_and_keyboard::pad : input::active_mouse_and_keyboard::emulated);
+	// Initialize active mouse and keyboard. Activate pad handler for the devices that are mapped in a keyboard pad handler.
+	const bool keyboard_used = keyptr && keyptr->is_keyboard_used();
+	const bool mouse_used = keyptr && keyptr->is_mouse_used();
+
+	input::active_mouse_and_keyboard kbm_mode = input::active_mouse_and_keyboard::emulated;
+
+	if (keyboard_used && mouse_used)
+	{
+		kbm_mode = input::active_mouse_and_keyboard::pad;
+	}
+	else if (keyboard_used)
+	{
+		kbm_mode = input::active_mouse_and_keyboard::emulated_mouse_only;
+	}
+	else if (mouse_used)
+	{
+		kbm_mode = input::active_mouse_and_keyboard::emulated_kb_only;
+	}
+
+	input::set_mouse_and_keyboard(kbm_mode);
+
+#ifdef HAVE_OPENXR
+	const bool uses_openxr = m_handlers.contains(pad_handler::openxr);
+
+	// Stopping the OpenXR thread can take a while, so we must not block cellPad and cellGem in the meantime
+	lock.unlock();
+
+	// Only updated once all handlers exist, so that the OpenXR session keeps running while the handlers are recreated
+	openxr::set_consumer(openxr::consumer::pad_thread, uses_openxr);
+#endif
 }
 
 void pad_thread::SetRumble(u32 pad, u8 large_motor, u8 small_motor)
@@ -504,6 +541,9 @@ void pad_thread::operator()()
 			switch (type)
 			{
 			case pad_handler::null:
+#ifdef HAVE_OPENXR
+			case pad_handler::openxr:
+#endif
 				break;
 			case pad_handler::ds3:
 			case pad_handler::ds4:
@@ -902,4 +942,19 @@ void pad_thread::open_home_menu()
 
 		(result ? input_log.error : input_log.notice)("opened home menu with result %d", s32{result});
 	}
+}
+
+void pad_thread::set_target_window(void* window)
+{
+	m_curwindow = window;
+
+#ifndef ANDROID
+	for (const auto& [type, handler] : m_handlers)
+	{
+		if (type == pad_handler::keyboard)
+		{
+			static_cast<keyboard_pad_handler*>(handler.get())->SetTargetWindow(static_cast<QWindow*>(window));
+		}
+	}
+#endif
 }

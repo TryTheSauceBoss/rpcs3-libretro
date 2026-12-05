@@ -17,6 +17,8 @@
 #include "Emu/NP/np_event_data.h"
 #include "Emu/NP/np_contexts.h"
 #include "Emu/NP/upnp_handler.h"
+#include "Emu/NP/cmrc2_products.h"
+#include "Emu/NP/cmrc2_entitlements.h"
 
 namespace np
 {
@@ -37,6 +39,7 @@ namespace np
 		SCORE = 0x3334,
 		TUS = 0x3335,
 		GUI = 0x3336,
+		LOOKUP = 0x3337,
 	};
 
 	struct ticket_data
@@ -110,6 +113,8 @@ namespace np
 		u32 get_public_ip_addr() const;
 		u32 get_dns_ip() const;
 		u32 get_bind_ip() const;
+		u32 get_netmask() const;
+		u32 get_default_route() const;
 
 		s32 get_psn_status() const;
 		s32 get_net_status() const;
@@ -231,6 +236,8 @@ namespace np
 		void tus_get_multiuser_data_status(shared_ptr<tus_transaction_ctx>& trans_ctx, std::vector<SceNpOnlineId> targetNpIdArray, SceNpTusSlotId slotId, vm::ptr<SceNpTusDataStatus> statusArray, s32 arrayNum, bool vuser, bool async);
 		void tus_get_friends_data_status(shared_ptr<tus_transaction_ctx>& trans_ctx, SceNpTusSlotId slotId, s32 includeSelf, s32 sortType, vm::ptr<SceNpTusDataStatus> statusArray, s32 arrayNum, bool async);
 		void tus_delete_multislot_data(shared_ptr<tus_transaction_ctx>& trans_ctx, const SceNpOnlineId& targetNpId, vm::cptr<SceNpTusSlotId> slotIdArray, s32 arrayNum, bool vuser, bool async);
+		void tus_get_tss(shared_ptr<tus_transaction_ctx>& trans_ctx, SceNpTssSlotId slotId, vm::ptr<SceNpTssDataStatus> dataStatus, vm::ptr<void> data, u32 recvSize, vm::ptr<SceNpTssGetDataOptParam> option, bool async);
+		void lookup_get_tss(shared_ptr<lookup_transaction_ctx>& trans_ctx, vm::ptr<void> data, u32 maxSize, vm::ptr<u32> contentLength, bool async);
 
 		// Local functions
 		std::pair<error_code, std::optional<SceNpId>> local_get_npid(u64 room_id, u16 member_id);
@@ -279,6 +286,25 @@ namespace np
 		void upnp_add_port_mapping(u16 internal_port, std::string_view protocol);
 		void upnp_remove_port_mapping(u16 internal_port, std::string_view protocol);
 
+		// For commerce
+		bool add_entitlements(vm::cpptr<char> entitlement_ids, u32 num_ids);
+		bool has_entitlement(const std::string& entitlement_id) const;
+		void upsert_entitlement(const std::string& service_id, const commerce2::entitlement_info& entitlement);
+		error_code get_entitlement(const char* id_str, vm::ptr<SceNpEntitlement> entitlement);
+		error_code get_entitlement_id_list(vm::ptr<SceNpEntitlementId> ids, u32 ids_size);
+		error_code consume_entitlement(const char* service_id, const char* entitlement_id, u32 count);
+
+		void load_owned_entitlements(const std::string title_id);
+		bool save_owned_entitlements(const std::string title_id);
+
+		mutable shared_mutex mutex_entitlements;
+		mutable shared_mutex mutex_entitlements_save;
+		std::unordered_map<std::string /* service ID */, std::vector<commerce2::entitlement_info>> entitlements;
+		std::optional<commerce2::entitlement_info> get_entitlement_info(const std::string& service_id, const std::string& entitlement_id);
+
+		void set_commerce_session_info(SceNpCommerce2SessionInfo* session);
+		commerce2::product_manager& get_product_manager();
+
 		// For custom menu
 		struct custom_menu_action
 		{
@@ -303,6 +329,7 @@ namespace np
 		// Various generic helpers
 		bool discover_ip_address();
 		bool discover_ether_address();
+		void discover_route();
 		bool error_and_disconnect(std::string_view error_msg);
 
 		// Notification handlers
@@ -361,6 +388,7 @@ namespace np
 		void reply_tus_get_multiuser_data_status(u32 req_id, rpcn::ErrorType error, vec_stream& reply);
 		void reply_tus_get_friends_data_status(u32 req_id, rpcn::ErrorType error, vec_stream& reply);
 		void reply_tus_delete_multislot_data(u32 req_id, rpcn::ErrorType error);
+		void reply_get_tss(u32 req_id, rpcn::ErrorType error, vec_stream& reply);
 		void reply_create_room_gui(u32 req_id, rpcn::ErrorType error, vec_stream& reply);
 		void reply_join_room_gui(u32 req_id, rpcn::ErrorType error, vec_stream& reply);
 		void reply_leave_room_gui(u32 req_id, rpcn::ErrorType error, vec_stream& reply);
@@ -379,6 +407,8 @@ namespace np
 		void handle_TusVarResponse(u32 req_id, rpcn::ErrorType error, vec_stream& reply);
 		void handle_TusVariable(u32 req_id, rpcn::ErrorType error, vec_stream& reply);
 		void handle_TusDataStatusResponse(u32 req_id, rpcn::ErrorType error, vec_stream& reply);
+		template <typename T>
+		void handle_reply_get_tss(u32 req_id, const std::vector<u8>& data, u64 timestamp, bool cond_fail);
 
 		struct callback_info
 		{
@@ -431,6 +461,8 @@ namespace np
 		be_t<u32> public_ip_addr{};
 		be_t<u32> dns_ip = 0x08080808;
 		be_t<u32> bind_ip = 0x00000000;
+		be_t<u32> netmask{};
+		be_t<u32> default_route{};
 
 		// User infos
 		SceNpId npid{};
@@ -466,6 +498,11 @@ namespace np
 		u32 get_req_id(REQUEST_ID_HIGH int_req)
 		{
 			return ((static_cast<u16>(int_req) << 16) | match2_low_reqid_cnt.fetch_add(1));
+		}
+
+		REQUEST_ID_HIGH get_req_type(u32 req_id)
+		{
+			return static_cast<REQUEST_ID_HIGH>(req_id >> 16);
 		}
 
 		u32 get_event_key()
@@ -510,6 +547,12 @@ namespace np
 
 		// UPNP
 		upnp_handler upnp;
+
+		// Commerce
+		void init_commerce();
+		void terminate_commerce();
+		commerce2::product_manager product_manager{};
+		bool is_commerce_inited = false;
 
 		// Presence
 		struct
