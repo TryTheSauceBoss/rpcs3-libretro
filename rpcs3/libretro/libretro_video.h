@@ -84,6 +84,8 @@ public:
 
     void close() override;
     void reset() override;
+    // The window is the frontend's, whatever the backend: report the configured one so it is reused
+    video_renderer renderer() const override;
     bool shown() override;
     void hide() override;
     void show() override;

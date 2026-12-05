@@ -795,6 +795,11 @@ void LibretroGSFrame::close()
     m_shown = false;
 }
 
+video_renderer LibretroGSFrame::renderer() const
+{
+    return g_cfg.video.renderer.get();
+}
+
 void LibretroGSFrame::reset()
 {
 }

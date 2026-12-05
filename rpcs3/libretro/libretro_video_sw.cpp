@@ -86,6 +86,7 @@ LibretroGSFrame::~LibretroGSFrame() = default;
 
 void LibretroGSFrame::close() {}
 void LibretroGSFrame::reset() {}
+video_renderer LibretroGSFrame::renderer() const { return g_cfg.video.renderer.get(); }
 bool LibretroGSFrame::shown() { return m_shown; }
 void LibretroGSFrame::hide() { m_shown = false; }
 void LibretroGSFrame::show() { m_shown = true; }

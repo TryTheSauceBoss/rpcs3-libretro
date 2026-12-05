@@ -60,6 +60,7 @@
 #include "util/yaml.hpp"
 #include "Emu/Audio/audio_device_enumerator.h"
 #include "Emu/RSX/RSXThread.h"
+#include "Emu/RSX/Core/RSXRendererFactory.h"
 #include "Input/pad_thread.h"
 #include "util/video_source.h"
 #include "Emu/vfs_config.h"
@@ -3712,30 +3713,20 @@ static void init_emu_callbacks()
 
     callbacks.init_gs_render = [](utils::serial* ar)
     {
-        switch (g_cfg.video.renderer.get())
-        {
-        case video_renderer::null:
-            g_fxo->init<rsx::thread, named_thread<NullGSRender>>(ar);
-            break;
-#ifndef LIBRETRO_NO_GL
-        case video_renderer::opengl:
-            g_fxo->init<rsx::thread, named_thread<GLGSRender>>(ar);
-            break;
-#endif
-#ifdef HAVE_VULKAN
-        // Missing until now, so asking for Vulkan quietly got the null
-        // renderer and no picture at all.
-        case video_renderer::vulkan:
-            g_fxo->init<rsx::thread, named_thread<VKGSRender>>(ar);
-            break;
-#endif
-        default:
-            g_fxo->init<rsx::thread, named_thread<NullGSRender>>(ar);
-            break;
-        }
+        // Upstream makes the RSX thread itself and picks the backend from the
+        // video renderer setting (rsx::make_render_backend): OpenGL, Vulkan
+        // (HAVE_VULKAN) or the null renderer, falling back in that order.
+        rsx::create_render_thread(ar);
     };
 
     callbacks.get_gs_frame = []() -> std::unique_ptr<GSFrameBase>
+    {
+        return std::make_unique<LibretroGSFrame>();
+    };
+
+    // Only asked for when the window must be rebuilt for another backend; the
+    // frontend owns the real window, so a new frame object is all there is to it
+    callbacks.replace_gs_frame = []() -> std::unique_ptr<GSFrameBase>
     {
         return std::make_unique<LibretroGSFrame>();
     };
