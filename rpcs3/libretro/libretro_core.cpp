@@ -2776,7 +2776,13 @@ static bool retro_load_game_impl(const struct retro_game_info* game)
         // RPCS3_VK_READBACK=1 keeps the copy, for comparing the two.
         const char* readback = std::getenv("RPCS3_VK_READBACK");
         if (!(readback && *readback == '1') && setup_vulkan_hw_render())
+        {
             g_libretro_vulkan_hw = true;
+            // The frontend's context is coming, so the copy through memory
+            // (on by default on Android, which has no OpenGL) is not needed,
+            // and the boot waits for the context instead of happening here.
+            g_libretro_software_present = false;
+        }
         else
         {
             if (log_cb)
