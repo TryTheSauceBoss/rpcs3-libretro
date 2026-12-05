@@ -1999,7 +1999,10 @@ void retro_init(void)
     {
         const std::string trace_dir = !system_dir.empty() ? system_dir + "/rpcs3" : (save_dir.empty() ? std::string() : save_dir + "/rpcs3");
         if (!trace_dir.empty())
+        {
             lr_android_diag_start(trace_dir);
+            lr_android_diag_note("core " RPCS3_LIBRETRO_VERSION);
+        }
     }
 
     // Initialize locale
@@ -2392,6 +2395,7 @@ static bool vk_create_device(struct retro_vulkan_context* context, VkInstance in
     const char** /*required_device_layers*/, unsigned /*num_required_device_layers*/,
     const VkPhysicalDeviceFeatures* required_features)
 {
+    lr_android_diag_note("Vulkan: the frontend asks the core for its device (create_device)");
     vk::instance& inst = vk::libretro::shared_instance();
     inst.adopt(instance);
     std::vector<vk::physical_device>& gpus = inst.enumerate_devices();
@@ -2552,10 +2556,13 @@ static void vk_fetch_interface()
 #ifdef __ANDROID__
 // The frontend's Vulkan context is up (set by vk_context_reset), so a pending boot may start in retro_run
 static bool s_vk_context_ready = false;
+// Frames run since that context came up: the boot waits for the frontend to leave it alone
+static u32 s_vk_context_frames = 0;
 #endif
 
 static void vk_context_reset()
 {
+    lr_android_diag_note("Vulkan: context_reset");
     vk_fetch_interface();
     if (!s_vk_iface)
     {
@@ -2565,14 +2572,15 @@ static void vk_context_reset()
     }
 
 #ifdef __ANDROID__
-    // Boot from retro_run, not from here. RetroArch on Android sets its video
-    // up again after the core has loaded (a second negotiation, a second
-    // context_reset, and with a custom Vulkan driver another driver), and a game
-    // booted from the first context_reset ran its renderer on a device that
-    // was then replaced: every shader compile failed with VK_ERROR_UNKNOWN and
-    // the screen stayed black, until a Reset booted it on the settled context.
-    // By the first retro_run the frontend's video is final.
+    // Boot from retro_run, a while after this, not from here. RetroArch on
+    // Android sets its video up again after the core has loaded (a second
+    // negotiation, a second context_reset, and with a custom Vulkan driver
+    // another driver), and a game booted from the first context_reset ran its
+    // renderer on a device that was then replaced: every shader compile failed
+    // with VK_ERROR_UNKNOWN and the screen stayed black, until a Reset booted
+    // it on the settled context. retro_run waits for the context to stay.
     s_vk_context_ready = true;
+    s_vk_context_frames = 0;
 #else
     if (pending_game_boot && !game_loaded)
     {
@@ -2588,6 +2596,7 @@ static void vk_context_reset()
 
 static void vk_context_destroy()
 {
+    lr_android_diag_note("Vulkan: context_destroy");
 #ifdef __ANDROID__
     s_vk_context_ready = false;
 #endif
@@ -3340,8 +3349,14 @@ static void retro_run_impl(void)
 
 #if defined(__ANDROID__) && defined(HAVE_VULKAN)
     // The boot that vk_context_reset left for here (see there)
-    if (pending_game_boot && !game_loaded && s_vk_context_ready)
+    // Not at once: in the logs RetroArch took the context down and made a new
+    // device a second and a half after the first one (with a custom Vulkan
+    // driver the second was another driver), and a game already running then
+    // had its renderer on a device that was gone. A second and a half of frames
+    // (90) on one context, and the boot is on the context that stays.
+    if (pending_game_boot && !game_loaded && s_vk_context_ready && ++s_vk_context_frames > 90)
     {
+        lr_android_diag_note("boot from retro_run, 90 frames after the last context_reset");
         pending_game_boot = false;
         if (do_boot_game())
         {
