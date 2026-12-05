@@ -864,6 +864,7 @@ static void libretro_apply_core_options()
     g_cfg.video.disable_async_host_memory_manager.set(enabled("rpcs3_disable_async_memory", "disabled"));
     g_cfg.video.strict_texture_flushing.set(enabled("rpcs3_strict_texture_flushing", "disabled"));
     g_cfg.video.force_convert_texture.set(enabled("rpcs3_force_convert_texture", "disabled"));
+    g_cfg.video.texture_upload_cpu.set(get_option_value("rpcs3_texture_upload_mode", "gpu") == "cpu");
     // aPS3e's Vulkan debug switches: each acts as if the driver lacked a feature
     g_cfg.video.vk.debug.disable_barycentric_coords.set(enabled("rpcs3_vk_disable_barycentric_coords", "disabled"));
     g_cfg.video.vk.debug.disable_conditional_rendering.set(enabled("rpcs3_vk_disable_conditional_rendering", "disabled"));

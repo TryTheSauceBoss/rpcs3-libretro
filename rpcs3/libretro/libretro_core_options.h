@@ -866,6 +866,13 @@ struct retro_core_option_v2_definition option_defs_us[] = {
         "disabled"
     },
     {
+        "rpcs3_texture_upload_mode", "Texture Upload Mode", NULL,
+        "GPU (default) lets the GPU decode and unswizzle textures where that is worthwhile, as RPCS3 does. CPU decodes every texture on the CPU first, as aPS3e's option of the same name does; slower, for a GPU or driver whose texture decoding draws wrongly. Takes effect when a game boots.",
+        NULL, "android",
+        { {"gpu", "GPU"}, {"cpu", "CPU"}, {NULL, NULL} },
+        "gpu"
+    },
+    {
         "rpcs3_disable_vma", "Vulkan: Disable Memory Allocator", NULL,
         "Does not use the Vulkan Memory Allocator library for GPU memory and allocates directly, as aPS3e's option of the same name. For a driver that fails with it. Off by default. Takes effect when a game boots.",
         NULL, "android",

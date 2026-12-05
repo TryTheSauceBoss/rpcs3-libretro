@@ -1152,7 +1152,8 @@ namespace vk
 			image_linear_size = row_pitch * layout.depth * (rsx::is_compressed_host_format(caps, format) ? layout.height_in_block : layout.height_in_texel);
 
 			// Only do GPU-side conversion if occupancy is good
-			if (check_hw_caps)
+			// Texture Upload Mode CPU leaves the capabilities off, so every texture is decoded on the CPU
+			if (check_hw_caps && !g_cfg.video.texture_upload_cpu)
 			{
 				caps.supports_byteswap = (image_linear_size >= 1024) || (image_setup_flags & source_is_gpu_resident);
 				caps.supports_hw_deswizzle = caps.supports_byteswap;
